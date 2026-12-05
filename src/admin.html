@@ -52,6 +52,25 @@ aside nav a.on{background:#fff;font-weight:600;box-shadow:0 1px 0 var(--line)}
 .serp .u{color:#202124;font-size:13px}.serp .t{color:#1a0dab;font-size:19px;margin:3px 0}.serp .d{color:#4d5156;font-size:14px}
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:999px;opacity:0;transition:opacity .3s;pointer-events:none}
 .toast.show{opacity:1}
+.toprow{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:18px}
+.importbox{border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:20px;background:#fcfbf9}
+.importbox .row{display:flex;gap:8px;flex-wrap:wrap}.importbox input{flex:1;min-width:200px;padding:8px 10px;border:1px solid var(--line);border-radius:8px}
+.importbox .log{font-size:13px;color:var(--muted);margin-top:8px;white-space:pre-line}
+.postrow{display:flex;align-items:center;gap:12px;padding:10px;border:1px solid var(--line);border-radius:10px;margin-bottom:10px}
+.postrow img,.postrow .ph{width:84px;height:52px;object-fit:cover;border-radius:6px;background:linear-gradient(135deg,var(--accent),#1f2a26);flex:none}
+.postrow .pm{flex:1;min-width:0}.postrow .pm strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.postrow .pm small{color:var(--muted)}.badge{background:#f3e3c0;color:#7a5200;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:600;margin-left:6px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.coverbox{display:flex;gap:14px;align-items:center;flex-wrap:wrap}.coverbox img{width:180px;aspect-ratio:16/9;object-fit:cover;border-radius:8px;background:#ddd}
+.tb{display:flex;flex-wrap:wrap;gap:4px;padding:6px;border:1px solid var(--line);border-bottom:0;border-radius:8px 8px 0 0;background:#fcfbf9;position:sticky;top:58px;z-index:2}
+.tb button{border:1px solid transparent;background:none;border-radius:6px;padding:5px 9px;cursor:pointer;font-size:14px;min-width:32px}
+.tb button:hover{background:#fff;border-color:var(--line)}.tb .sep{width:1px;background:var(--line);margin:2px 4px}
+.rte,.rte-html{width:100%;min-height:380px;border:1px solid var(--line);border-radius:0 0 8px 8px;padding:16px 18px;background:#fff;line-height:1.7;font-size:16px;outline:none;overflow:auto}
+.rte-html{font-family:ui-monospace,monospace;font-size:13px}
+.rte img{max-width:100%;height:auto;border-radius:6px}.rte blockquote{border-left:4px solid var(--accent);margin:12px 0;padding-left:14px;font-style:italic}
+.rte h2{font-size:22px}.rte h3{font-size:18px}
+.savebar{display:flex;gap:10px;align-items:center;margin-top:16px;position:sticky;bottom:0;background:#fff;padding:12px 0;border-top:1px solid var(--line)}
+@media(max-width:760px){.grid2{grid-template-columns:1fr}}
 @media(max-width:760px){.layout{grid-template-columns:1fr}aside nav{position:static;flex-direction:row;overflow-x:auto}aside nav a{white-space:nowrap}}
 </style>
 </head>
@@ -107,9 +126,10 @@ const TABS = [
   { id: 'groups', title: 'Volunteering', fields: [
     ['groups.show', 'Show this section', 'check'], ['groups.heading', 'Heading'],
     ['groups.items', 'Groups', 'list', [['name', 'Name'], ['url', 'Website link'], ['description', 'Short description (optional)', 'textarea']], 'Group']] },
-  { id: 'news', title: 'News', fields: [
+  { id: 'news', title: 'News', hint: 'Once you have published blog posts, the home page shows your latest 3 posts here instead of this list.', fields: [
     ['news.show', 'Show this section', 'check'], ['news.heading', 'Heading'],
     ['news.items', 'News items', 'list', [['title', 'Title'], ['url', 'Link'], ['date', 'Date', 'date'], ['summary', 'Summary (optional)', 'textarea']], 'News item']] },
+  { id: 'blog', title: 'Blog', hint: 'Write and publish blog posts. Posts save with their own Save post button. Your latest 3 published posts also appear in the News section of the home page.', custom: blogPanel },
   { id: 'faq', title: 'FAQ', hint: 'Questions and answers help search engines and AI assistants answer questions about you. Write each answer as a full sentence that makes sense on its own.', fields: [
     ['faq.show', 'Show this section', 'check'], ['faq.heading', 'Heading'],
     ['faq.items', 'Questions', 'list', [['q', 'Question'], ['a', 'Answer', 'textarea']], 'Question']] },
@@ -235,6 +255,158 @@ function photosPanel(panel) {
   panel.append(drop, fileIn, grid); draw();
 }
 
+
+/* ---- blog ---- */
+let postDirty = false;
+addEventListener('beforeunload', e => { if (postDirty) { e.preventDefault(); e.returnValue = ''; } });
+const slugify = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
+const fmtD = d => { try { return new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); } catch { return d; } };
+async function uploadImage(file, max) {
+  const { blob, w, h: hh } = await resize(file, max);
+  const r = await api('/api/photos', { method: 'POST', headers: { 'content-type': blob.type }, body: blob });
+  const d = await r.json(); if (!r.ok) throw new Error(d.error); return { id: d.id, w, h: hh };
+}
+function blogPanel(panel) {
+  const box = h('div'); panel.append(box);
+
+  const importBox = () => {
+    const url = h('input', { value: 'https://matthewkenny.site', placeholder: 'https://your-wordpress-site' });
+    const log = h('div', { class: 'log' });
+    const btn = h('button', { class: 'btn', onclick: async () => {
+      btn.disabled = true; log.textContent = 'Finding posts…';
+      try {
+        const lr = await api('/api/import/list', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ site: url.value }) });
+        const list = await lr.json(); if (!lr.ok) throw new Error(list.error);
+        const have = new Set((await (await api('/api/posts')).json()).map(p => p.slug));
+        const todo = list.filter(p => !have.has(p.slug));
+        if (!todo.length) { log.textContent = `Found ${list.length} posts — all already imported.`; btn.disabled = false; return; }
+        let done = 0, failed = [];
+        for (const p of todo) {
+          log.textContent = `Importing ${done + 1} of ${todo.length}: ${p.title}…`;
+          const r = await api('/api/import/post', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ site: url.value, id: p.id }) });
+          if (r.ok) done++; else failed.push(p.title + ' (' + ((await r.json()).error || r.status) + ')');
+        }
+        toast(`Imported ${done} post${done === 1 ? '' : 's'}`);
+        await listView();
+        if (failed.length) box.querySelector('.importbox .log').textContent = 'Could not import:\n' + failed.join('\n');
+      } catch (e) { log.textContent = 'Import failed: ' + e.message; btn.disabled = false; }
+    } }, 'Import posts');
+    return h('div', { class: 'importbox' }, h('strong', { text: 'Import from WordPress' }),
+      h('p', { class: 'hint', style: 'margin:4px 0 10px', text: 'Copies posts, featured images and pictures from a WordPress site. Posts you have already imported are skipped.' }),
+      h('div', { class: 'row' }, url, btn), log);
+  };
+
+  const listView = async () => {
+    postDirty = false; box.innerHTML = '';
+    const idx = await (await api('/api/posts')).json();
+    box.append(h('div', { class: 'toprow' }, h('button', { class: 'btn primary', onclick: () => editView(null) }, '+ New post'),
+      h('a', { class: 'btn', href: '/blog', target: '_blank' }, 'View blog')), importBox());
+    if (!idx.length) box.append(h('p', { class: 'hint', text: 'No posts yet. Write one, or import your posts from WordPress above.' }));
+    idx.forEach(p => box.append(h('div', { class: 'postrow' },
+      p.cover ? h('img', { src: '/img/' + p.cover, alt: '' }) : h('div', { class: 'ph' }),
+      h('div', { class: 'pm' }, h('strong', { text: p.title }), h('small', {}, fmtD(p.date), p.published ? null : h('span', { class: 'badge', text: 'Draft' }))),
+      p.published ? h('a', { class: 'btn small', href: '/blog/' + p.slug, target: '_blank' }, 'View') : null,
+      h('button', { class: 'btn small', onclick: () => editView(p.slug) }, 'Edit'),
+      h('button', { class: 'btn small danger', onclick: async () => {
+        if (!confirm('Delete "' + p.title + '"? This cannot be undone.')) return;
+        await api('/api/posts/' + p.slug, { method: 'DELETE' }); toast('Post deleted'); listView();
+      } }, 'Delete'))));
+  };
+
+  const editView = async slug => {
+    const p = slug ? await (await api('/api/posts/' + slug)).json()
+      : { title: '', slug: '', date: new Date().toISOString().slice(0, 10), excerpt: '', cover: '', coverAlt: '', body: '<p></p>', published: true };
+    let oldSlug = slug || null, slugTouched = !!slug, htmlMode = false, savedRange = null;
+    box.innerHTML = '';
+    const status = h('span', { style: 'font-size:13px;color:#888', text: slug ? 'Saved' : 'New post' });
+    const saveBtn = h('button', { class: 'btn primary', disabled: !!slug }, 'Save post');
+    const mark = () => { postDirty = true; saveBtn.disabled = false; status.textContent = 'Unsaved changes'; status.style.color = '#a06a00'; };
+    const fld = (label, el, hint) => h('div', { class: 'field' }, h('label', { text: label }), el, hint ? h('small', { text: hint }) : null);
+
+    const title = h('input', { type: 'text', placeholder: 'Post title' }); title.value = p.title;
+    const slugIn = h('input', { type: 'text' }); slugIn.value = p.slug;
+    title.oninput = () => { p.title = title.value; if (!slugTouched) { p.slug = slugify(title.value); slugIn.value = p.slug; } mark(); };
+    slugIn.oninput = () => { slugTouched = true; p.slug = slugify(slugIn.value); mark(); };
+    slugIn.onblur = () => { slugIn.value = p.slug; };
+    const date = h('input', { type: 'date' }); date.value = p.date; date.oninput = () => { p.date = date.value; mark(); };
+    const excerpt = h('textarea', { placeholder: 'One or two sentences shown on the blog list and in search results. Leave empty to use the start of the post.' });
+    excerpt.value = p.excerpt || ''; excerpt.style.minHeight = '70px'; excerpt.oninput = () => { p.excerpt = excerpt.value; mark(); };
+    const pub = h('input', { type: 'checkbox' }); pub.checked = p.published !== false; pub.onchange = () => { p.published = pub.checked; mark(); };
+
+    // cover
+    const coverImg = h('img', { alt: '' }); const coverAlt = h('input', { type: 'text', placeholder: 'Describe the cover image' });
+    coverAlt.value = p.coverAlt || ''; coverAlt.oninput = () => { p.coverAlt = coverAlt.value; mark(); };
+    const coverFile = h('input', { type: 'file', accept: 'image/*', hidden: true });
+    const showCover = () => { coverImg.style.display = p.cover ? '' : 'none'; if (p.cover) coverImg.src = '/img/' + p.cover; rmCover.style.display = p.cover ? '' : 'none'; };
+    const rmCover = h('button', { class: 'btn small danger', onclick: () => { p.cover = ''; showCover(); mark(); } }, 'Remove');
+    coverFile.onchange = async () => { const f = coverFile.files[0]; if (!f) return; try { toast('Uploading…'); p.cover = (await uploadImage(f, 2000)).id; showCover(); mark(); } catch (e) { toast('Upload failed: ' + e.message); } };
+
+    // editor
+    const ed = h('div', { class: 'rte', contenteditable: 'true' }); ed.innerHTML = p.body || '<p></p>';
+    const raw = h('textarea', { class: 'rte-html', hidden: true });
+    const remember = () => { const s = getSelection(); if (s.rangeCount && ed.contains(s.anchorNode)) savedRange = s.getRangeAt(0).cloneRange(); };
+    ['keyup', 'mouseup', 'input'].forEach(ev => ed.addEventListener(ev, remember));
+    ed.addEventListener('input', mark); raw.addEventListener('input', mark);
+    ed.addEventListener('paste', e => { const t = e.clipboardData.getData('text/plain'); if (!e.clipboardData.getData('text/html')) return; e.preventDefault(); document.execCommand('insertText', false, t); });
+    const restore = () => { ed.focus(); if (savedRange) { const s = getSelection(); s.removeAllRanges(); s.addRange(savedRange); } };
+    const cmd = (c, v) => { restore(); document.execCommand(c, false, v); remember(); mark(); };
+    const imgFile = h('input', { type: 'file', accept: 'image/*', hidden: true });
+    imgFile.onchange = async () => {
+      const f = imgFile.files[0]; if (!f) return;
+      try { toast('Uploading image…'); const { id } = await uploadImage(f, 1600); const alt = prompt('Describe this image (alt text):', '') || '';
+        restore(); document.execCommand('insertHTML', false, `<figure><img src="/img/${id}" alt="${alt.replace(/"/g, '&quot;')}"></figure><p></p>`); mark(); }
+      catch (e) { toast('Upload failed: ' + e.message); }
+      imgFile.value = '';
+    };
+    const B = (label, title, fn) => h('button', { type: 'button', title, onmousedown: e => e.preventDefault(), onclick: fn }, label);
+    const tb = h('div', { class: 'tb' },
+      B('B', 'Bold', () => cmd('bold')), B('I', 'Italic', () => cmd('italic')), B('U', 'Underline', () => cmd('underline')), h('span', { class: 'sep' }),
+      B('H2', 'Heading', () => cmd('formatBlock', '<h2>')), B('H3', 'Subheading', () => cmd('formatBlock', '<h3>')), B('¶', 'Paragraph', () => cmd('formatBlock', '<p>')),
+      B('“ ”', 'Quote', () => cmd('formatBlock', '<blockquote>')), h('span', { class: 'sep' }),
+      B('• List', 'Bulleted list', () => cmd('insertUnorderedList')), B('1. List', 'Numbered list', () => cmd('insertOrderedList')), h('span', { class: 'sep' }),
+      B('Link', 'Add link', () => { const u = prompt('Link address (https://…):', 'https://'); if (u && u !== 'https://') cmd('createLink', u); }),
+      B('Unlink', 'Remove link', () => cmd('unlink')), B('Image', 'Insert image', () => { remember(); imgFile.click(); }),
+      B('―', 'Divider', () => cmd('insertHorizontalRule')), B('Clear', 'Clear formatting', () => cmd('removeFormat')), h('span', { class: 'sep' }),
+      B('</>', 'Edit HTML', () => {
+        htmlMode = !htmlMode;
+        if (htmlMode) { raw.value = ed.innerHTML; ed.hidden = true; raw.hidden = false; }
+        else { ed.innerHTML = raw.value; raw.hidden = true; ed.hidden = false; }
+      }));
+
+    const save = async () => {
+      p.body = htmlMode ? raw.value : ed.innerHTML;
+      if (!p.title.trim()) { toast('Give your post a title first'); title.focus(); return; }
+      saveBtn.disabled = true; status.textContent = 'Saving…';
+      try {
+        const r = await api('/api/posts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ post: p, oldSlug }) });
+        const d = await r.json(); if (!r.ok) throw new Error(d.error);
+        Object.assign(p, d); oldSlug = d.slug; slugTouched = true; slugIn.value = d.slug; postDirty = false;
+        if (!htmlMode) ed.innerHTML = d.body;
+        status.textContent = 'Saved'; status.style.color = '#888'; viewLink.href = '/blog/' + d.slug; viewLink.style.display = d.published ? '' : 'none';
+        toast(d.published ? 'Post published!' : 'Draft saved');
+      } catch (e) { toast('Save failed: ' + e.message); saveBtn.disabled = false; status.textContent = 'Not saved'; }
+    };
+    saveBtn.onclick = save;
+    const viewLink = h('a', { class: 'btn', href: '/blog/' + p.slug, target: '_blank', style: slug && p.published ? '' : 'display:none' }, 'View post');
+    ed.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); e.stopPropagation(); save(); } });
+
+    box.append(
+      h('div', { class: 'toprow' }, h('button', { class: 'btn', onclick: () => { if (postDirty && !confirm('Discard unsaved changes to this post?')) return; listView(); } }, '← All posts')),
+      fld('Title', title),
+      h('div', { class: 'grid2' }, fld('Web address', slugIn, 'matthewkenny.co.uk/blog/…'), fld('Date', date)),
+      fld('Summary', excerpt),
+      h('div', { class: 'field' }, h('label', { text: 'Cover image' }), h('div', { class: 'coverbox' }, coverImg,
+        h('div', {}, h('button', { class: 'btn small', onclick: () => coverFile.click() }, 'Upload cover'), ' ', rmCover)), coverFile, h('div', { style: 'margin-top:8px' }, coverAlt)),
+      h('div', { class: 'field' }, h('label', { text: 'Post' }), tb, ed, raw, imgFile),
+      h('label', { class: 'check' }, pub, 'Published (untick to keep as a draft)'),
+      h('div', { class: 'savebar' }, saveBtn, viewLink, status));
+    showCover();
+    if (!slug) title.focus();
+  };
+
+  listView();
+}
+
 /* ---- SEO ---- */
 function seoPanel(panel) {
   const serp = h('div', { class: 'serp' });
@@ -303,6 +475,8 @@ function backupPanel(panel) {
 
 /* ---- shell ---- */
 function show(id) {
+  if (postDirty && !confirm('Discard unsaved changes to this post?')) return;
+  postDirty = false;
   tab = id; const t = TABS.find(x => x.id === id);
   $('#tabs').querySelectorAll('a').forEach(a => a.classList.toggle('on', a.dataset.id === id));
   const p = $('#panel'); p.innerHTML = '';

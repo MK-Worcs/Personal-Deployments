@@ -230,6 +230,33 @@ async function api(req, env, url) {
     return json({ ok: true });
   }
 
+  if (p === "/api/posts" && req.method === "GET") return json(await getIndex(env));
+  if (p === "/api/posts" && req.method === "POST") {
+    let body; try { body = await req.json(); } catch { return json({ error: "Invalid post." }, 400); }
+    if (!body?.post || typeof body.post !== "object") return json({ error: "Invalid post." }, 400);
+    if (JSON.stringify(body.post).length > 900_000) return json({ error: "Post is too long." }, 413);
+    return json(await savePost(env, body.post, body.oldSlug || null));
+  }
+  const ps = p.match(/^\/api\/posts\/([a-z0-9-]{1,90})$/);
+  if (ps && req.method === "GET") {
+    const post = await env.SITE.get("post:" + ps[1], "json");
+    return post ? json(post) : json({ error: "Post not found." }, 404);
+  }
+  if (ps && req.method === "DELETE") {
+    await env.SITE.delete("post:" + ps[1]);
+    await putIndex(env, (await getIndex(env)).filter((x) => x.slug !== ps[1]));
+    return json({ ok: true });
+  }
+  if (p === "/api/import/list" && req.method === "POST") {
+    const { site } = await req.json().catch(() => ({}));
+    try { return json(await wpList(cleanSite(site))); } catch (e) { return json({ error: e.message }, 502); }
+  }
+  if (p === "/api/import/post" && req.method === "POST") {
+    const { site, id } = await req.json().catch(() => ({}));
+    try { const post = await wpImport(env, cleanSite(site), Number(id)); return json({ slug: post.slug, title: post.title }); }
+    catch (e) { return json({ error: e.message }, 502); }
+  }
+
   return json({ error: "Not found." }, 404);
 }
 
@@ -275,7 +302,15 @@ function jsonLd(c, base) {
     graph.push({
       "@type": "FAQPage", "@id": base + "/#faq", mainEntity: c.faq.items.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } }))
     });
-  if (c.news.show && c.news.items?.length)
+  if (c.news.show && c.blog?.length)
+    graph.push({
+      "@type": "ItemList", "@id": base + "/#news", name: c.news.heading,
+      itemListElement: c.blog.slice(0, 3).map((n, i) => ({
+        "@type": "ListItem", position: i + 1,
+        item: { "@type": "BlogPosting", headline: n.title, url: `${base}/blog/${n.slug}`, datePublished: n.date || undefined, author: { "@id": personId } }
+      }))
+    });
+  else if (c.news.show && c.news.items?.length)
     graph.push({
       "@type": "ItemList", "@id": base + "/#news", name: c.news.heading,
       itemListElement: c.news.items.map((n, i) => ({
@@ -293,10 +328,11 @@ function llmsTxt(c, base) {
   if (c.about.award?.title) L.push("## Award", "", `- ${c.about.award.title}${c.about.award.subtitle ? " — " + c.about.award.subtitle : ""}`, "");
   L.push("## Location", "", `${c.site.placename}, ${c.site.county}, United Kingdom`, "");
   if (c.groups.show) L.push(`## ${c.groups.heading}`, "", ...c.groups.items.map((g) => `- [${g.name}](${g.url})${g.description ? ": " + g.description : ""}`), "");
-  if (c.news.show) L.push(`## ${c.news.heading}`, "", ...c.news.items.map((n) => `- [${n.title}](${n.url})${n.date ? " (" + n.date + ")" : ""}${n.summary ? ": " + n.summary : ""}`), "");
+  if (c.blog?.length) L.push("## Blog posts", "", ...c.blog.map((n) => `- [${n.title}](${base}/blog/${n.slug}) (${n.date})${n.excerpt ? ": " + n.excerpt : ""}`), "");
+  else if (c.news.show) L.push(`## ${c.news.heading}`, "", ...c.news.items.map((n) => `- [${n.title}](${n.url})${n.date ? " (" + n.date + ")" : ""}${n.summary ? ": " + n.summary : ""}`), "");
   if (c.faq.show) L.push(`## ${c.faq.heading}`, "", ...c.faq.items.flatMap((f) => [`### ${f.q}`, "", f.a, ""]));
   if (c.contact.show) L.push(`## ${c.contact.heading}`, "", c.contact.text, "", ...c.contact.links.map((l) => `- [${l.label}](${l.url})`), "");
-  L.push("## Site", "", `- [Home](${base}/)`, `- [Privacy policy](${base}/privacy-policy)`, `- [Sitemap](${base}/sitemap.xml)`, "");
+  L.push("## Site", "", `- [Home](${base}/)`, `- [Blog](${base}/blog)`, `- [Blog RSS feed](${base}/blog/feed.xml)`, `- [Privacy policy](${base}/privacy-policy)`, `- [Sitemap](${base}/sitemap.xml)`, "");
   return L.join("\n");
 }
 
@@ -335,6 +371,8 @@ const sitemap = (c, base) => `<?xml version="1.0" encoding="UTF-8"?>
     <priority>1.0</priority>${(c.photos || []).map((p) => `
     <image:image><image:loc>${esc(base)}/img/${esc(p.id)}</image:loc></image:image>`).join("")}
   </url>
+  <url><loc>${esc(base)}/blog</loc><lastmod>${esc(String((c.blog?.[0]?.updated || c.updatedAt).slice(0, 10)))}</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>${(c.blog || []).map((b) => `
+  <url><loc>${esc(base)}/blog/${esc(b.slug)}</loc><lastmod>${esc(String(b.updated || b.date).slice(0, 10))}</lastmod>${b.cover ? `<image:image><image:loc>${esc(base)}/img/${esc(b.cover)}</image:loc></image:image>` : ""}</url>`).join("")}
   <url><loc>${esc(base)}/privacy-policy</loc><lastmod>${esc(String(c.privacy?.updated || c.updatedAt.slice(0, 10)))}</lastmod></url>
   <url><loc>${esc(base)}/llms.txt</loc><lastmod>${esc(c.updatedAt.slice(0, 10))}</lastmod></url>
 </urlset>`;
@@ -393,6 +431,14 @@ main{max-width:1100px;margin:0 auto;padding:0 clamp(20px,5vw,40px)}
 .news li{border-bottom:1px solid rgba(0,0,0,.1);padding:18px 0}
 .news a{font-family:Fraunces,serif;font-size:1.25rem;color:var(--ink);text-decoration:none}.news a:hover{color:var(--accent)}
 .news time{display:block;color:var(--muted);font-size:.85rem;margin-top:4px}.news p{margin:6px 0 0;font-size:1rem}
+.sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:16px}.sec-head .more{font-weight:600;text-decoration:none}
+.posts{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:22px;list-style:none;padding:0;margin:0}
+.post-card{display:flex;flex-direction:column;height:100%;background:var(--card);border-radius:var(--r);overflow:hidden;text-decoration:none;color:var(--ink);box-shadow:0 1px 0 rgba(0,0,0,.06);transition:transform .2s,box-shadow .2s}
+.post-card:hover{transform:translateY(-3px);box-shadow:0 12px 28px rgba(0,0,0,.08)}
+.post-card .thumb{aspect-ratio:16/9;background:linear-gradient(135deg,var(--accent),#1f2a26);overflow:hidden}
+.post-card .thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.post-card .txt{padding:20px 22px 24px}.post-card h3{margin:0 0 6px;font-size:1.25rem}
+.post-card time{color:var(--muted);font-size:.85rem}.post-card p{margin:10px 0 0;font-size:.98rem;color:var(--muted)}
 .faq details{background:var(--card);border-radius:var(--r);padding:18px 22px;margin-bottom:12px}
 .faq summary{cursor:pointer;font-weight:600;font-size:1.05rem}.faq details p{margin:12px 0 0}
 .contact{text-align:center;padding-bottom:84px}.contact p{margin-left:auto;margin-right:auto}
@@ -402,6 +448,7 @@ footer{background:#1f2a26;color:#cfd6d2;text-align:center;padding:26px;font-size
 @media(prefers-reduced-motion:reduce){.slide,.slide img{transition:opacity .4s;transform:none!important}html{scroll-behavior:auto}}
 `;
 
+const navItems = (c) => { const n = [...(c.nav || [])]; if (c.blog?.length && !n.some((x) => /^\/blog\/?$/.test(String(x.href || "")))) n.splice(Math.max(0, n.length - 1), 0, { label: "Blog", href: "/blog" }); return n; };
 const privacyHref = (c) => { const u = String(c.footer.privacyUrl || "").trim(); return !u || /matthewkenny\.site\/privacy-policy/.test(u) ? "/privacy-policy" : u; };
 
 function render(c, base) {
@@ -463,7 +510,7 @@ ${CSS(accent)}</style>
 <header class="topbar">
   <a class="brand" href="#top"><img src="/favicon-32.png?v=${v}" alt="" width="34" height="34">${esc(c.person.name)}</a>
   <button class="menu-btn" id="menuBtn" aria-label="Menu" aria-expanded="false" aria-controls="nav">&#9776;</button>
-  <nav id="nav" aria-label="Main">${(c.nav || []).map((n) => `<a href="${esc(safeUrl(n.href))}">${esc(n.label)}</a>`).join("")}</nav>
+  <nav id="nav" aria-label="Main">${navItems(c).map((n) => `<a href="${esc(safeUrl(n.href))}">${esc(n.label)}</a>`).join("")}</nav>
 </header>
 
 <section class="hero" id="top" aria-roledescription="carousel" aria-label="Photo slideshow">
@@ -499,7 +546,10 @@ ${CSS(accent)}</style>
     <ul class="cards">${c.groups.items.map((g) => `<li><a class="card" href="${esc(safeUrl(g.url))}"${ext(g.url)}><h3>${esc(g.name)}</h3>${g.description ? `<p>${esc(g.description)}</p>` : ""}<span class="go">Visit &rarr;</span></a></li>`).join("")}</ul>
   </section>` : ""}
 
-  ${c.news.show ? `<section id="news" class="block" aria-labelledby="news-h">
+  ${c.news.show && c.blog?.length ? `<section id="news" class="block" aria-labelledby="news-h">
+    <div class="sec-head"><h2 id="news-h">${esc(c.news.heading)}</h2><a href="/blog" class="more">All posts &rarr;</a></div>
+    ${postCards(c.blog.slice(0, 3), fmtDate)}
+  </section>` : c.news.show ? `<section id="news" class="block" aria-labelledby="news-h">
     <h2 id="news-h">${esc(c.news.heading)}</h2>
     <ul class="news">${c.news.items.map((n) => `<li><article><a href="${esc(safeUrl(n.url))}"${ext(n.url)}>${esc(n.title)}</a>${n.date ? `<time datetime="${esc(n.date)}">${esc(fmtDate(n.date))}</time>` : ""}${n.summary ? `<p>${esc(n.summary)}</p>` : ""}</article></li>`).join("")}</ul>
   </section>` : ""}
@@ -565,7 +615,7 @@ function renderPrivacy(c, base) {
   const title = `${pv.title || "Privacy Policy"} | ${c.person.name}`;
   const desc = pv.intro ? String(pv.intro).slice(0, 155) : `Privacy policy for ${c.person.name}'s website.`;
   const fmtDate = (d) => { try { return new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }); } catch { return d; } };
-  const nav = (c.nav || []).map((n) => { const h = String(n.href || ""); return `<a href="${esc(safeUrl(h.startsWith("#") ? "/" + h : h))}">${esc(n.label)}</a>`; }).join("");
+  const nav = navItems(c).map((n) => { const h = String(n.href || ""); return `<a href="${esc(safeUrl(h.startsWith("#") ? "/" + h : h))}">${esc(n.label)}</a>`; }).join("");
   const ld = JSON.stringify({ "@context": "https://schema.org", "@type": "WebPage", name: pv.title || "Privacy Policy", url: base + "/privacy-policy", inLanguage: "en-GB",
     dateModified: pv.updated || undefined, isPartOf: { "@id": base + "/#website" }, about: { "@id": base + "/#person" } }).replace(/</g, "\\u003c");
   return `<!DOCTYPE html>
@@ -625,6 +675,291 @@ ${CSS(accent)}
 </html>`;
 }
 
+/* ---------- blog: storage ---------- */
+const randId = () => [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, "0")).join("");
+const slugify = (s) => String(s || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/&[a-z#0-9]+;/g, "")
+  .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80) || "post";
+const NAMED = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", hellip: "…", ndash: "–", mdash: "—", lsquo: "‘", rsquo: "’", ldquo: "“", rdquo: "”", pound: "£" };
+const decodeEntities = (s) => String(s || "").replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (m, e) =>
+  e[0] === "#" ? String.fromCodePoint(e[1].toLowerCase() === "x" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)) : (NAMED[e.toLowerCase()] ?? m));
+const stripTags = (s) => String(s || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+
+async function getIndex(env) { return (await env.SITE.get("posts", "json")) || []; }
+async function putIndex(env, idx) {
+  idx.sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.updated).localeCompare(String(a.updated)));
+  await env.SITE.put("posts", JSON.stringify(idx));
+}
+const metaOf = (p) => ({ slug: p.slug, title: p.title, date: p.date, excerpt: p.excerpt, cover: p.cover, coverAlt: p.coverAlt, published: p.published, updated: p.updated });
+
+async function savePost(env, input, oldSlug) {
+  const p = {
+    title: String(input.title || "Untitled").slice(0, 200),
+    slug: slugify(input.slug || input.title),
+    date: /^\d{4}-\d{2}-\d{2}/.test(input.date || "") ? input.date.slice(0, 10) : new Date().toISOString().slice(0, 10),
+    excerpt: String(input.excerpt || "").slice(0, 400),
+    cover: /^[a-f0-9]{16}$/.test(input.cover || "") ? input.cover : "",
+    coverAlt: String(input.coverAlt || "").slice(0, 300),
+    body: sanitizeHtml(input.body || ""),
+    published: input.published !== false,
+    source: input.source ? String(input.source).slice(0, 500) : undefined,
+    updated: new Date().toISOString()
+  };
+  if (!p.excerpt) {
+    const t = decodeEntities(stripTags(p.body));
+    p.excerpt = t.length > 180 ? t.slice(0, 180).replace(/\s+\S*$/, "").replace(/[\s….,;:]+$/, "") + "…" : t;
+  }
+  let idx = await getIndex(env);
+  if (!oldSlug) { const base = p.slug; let n = 2; while (idx.some((x) => x.slug === p.slug)) p.slug = `${base}-${n++}`; }
+  else if (oldSlug !== p.slug) {
+    if (idx.some((x) => x.slug === p.slug)) { const base = p.slug; let n = 2; while (idx.some((x) => x.slug === p.slug)) p.slug = `${base}-${n++}`; }
+    await env.SITE.delete("post:" + oldSlug);
+    idx = idx.filter((x) => x.slug !== oldSlug);
+  }
+  idx = idx.filter((x) => x.slug !== p.slug);
+  idx.push(metaOf(p));
+  await env.SITE.put("post:" + p.slug, JSON.stringify(p));
+  await putIndex(env, idx);
+  return p;
+}
+
+/* ---------- blog: HTML sanitiser (allow-list) ---------- */
+const ALLOWED_TAGS = { p: [], br: [], strong: [], b: [], em: [], i: [], u: [], s: [], h2: [], h3: [], h4: [], ul: [], ol: [], li: [], blockquote: [],
+  a: ["href", "title"], img: ["src", "alt", "width", "height", "title"], figure: [], figcaption: [], hr: [], code: [], pre: [],
+  table: [], thead: [], tbody: [], tr: [], th: [], td: [], sup: [], sub: [], span: [] };
+function sanitizeHtml(html) {
+  html = String(html)
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<(script|style|iframe|object|embed|noscript|template|svg|math|form|select|textarea)\b[\s\S]*?<\/\1\s*>/gi, "");
+  return html.replace(/<\/?([a-zA-Z][a-zA-Z0-9]*)([^>]*)>|<|>/g, (m, tag, attrs) => {
+    if (!tag) return m === "<" ? "&lt;" : "&gt;";
+    let t = tag.toLowerCase();
+    if (t === "h1") t = "h2";
+    if (!(t in ALLOWED_TAGS)) return "";
+    if (m[1] === "/") return ["br", "hr", "img"].includes(t) ? "" : `</${t}>`;
+    const keep = [];
+    for (const a of (attrs || "").matchAll(/([a-zA-Z][a-zA-Z0-9:-]*)\s*=\s*("([^"]*)"|'([^']*)'|([^\s"'>]+))/g)) {
+      const name = a[1].toLowerCase(), val = (a[3] ?? a[4] ?? a[5] ?? "").trim();
+      if (!ALLOWED_TAGS[t].includes(name)) continue;
+      if ((name === "href" || name === "src") && !/^(https?:\/\/|mailto:|\/(?!\/)|#)/i.test(val)) continue;
+      if ((name === "width" || name === "height") && !/^\d{1,4}$/.test(val)) continue;
+      keep.push(`${name}="${val.replace(/"/g, "&quot;").replace(/</g, "&lt;")}"`);
+    }
+    if (t === "a" && keep.some((k) => k.startsWith('href="http'))) keep.push('rel="noopener"');
+    if (t === "img") { if (!keep.some((k) => k.startsWith("src="))) return ""; keep.push('loading="lazy"', 'decoding="async"'); }
+    return `<${t}${keep.length ? " " + keep.join(" ") : ""}>`;
+  });
+}
+
+/* ---------- blog: WordPress import ---------- */
+function cleanSite(site) {
+  let u = String(site || "").trim().replace(/\/+$/, "");
+  if (!/^https?:\/\//i.test(u)) u = "https://" + u;
+  const url = new URL(u);
+  if (url.protocol !== "https:") throw new Error("Use an https:// address.");
+  return url.origin;
+}
+async function wpList(site) {
+  const r = await fetch(`${site}/wp-json/wp/v2/posts?per_page=100&_fields=id,slug,date,title`, { headers: { accept: "application/json" } });
+  if (!r.ok) throw new Error(`That site did not return its posts (error ${r.status}). Is it a WordPress site?`);
+  return (await r.json()).map((p) => ({ id: p.id, slug: p.slug, date: String(p.date).slice(0, 10), title: decodeEntities(p.title?.rendered) }));
+}
+async function storeRemoteImage(env, src) {
+  try {
+    const r = await fetch(src);
+    if (!r.ok) return null;
+    const type = (r.headers.get("content-type") || "").split(";")[0];
+    if (!/^image\/(jpeg|png|webp|gif)$/.test(type)) return null;
+    const buf = await r.arrayBuffer();
+    if (buf.byteLength > 20 * 1024 * 1024) return null;
+    const id = randId();
+    await env.SITE.put("img:" + id, buf, { metadata: { type } });
+    return id;
+  } catch { return null; }
+}
+async function wpImport(env, site, id) {
+  if (!Number.isInteger(id) || id <= 0) throw new Error("Bad post id.");
+  const r = await fetch(`${site}/wp-json/wp/v2/posts/${id}?_embed`, { headers: { accept: "application/json" } });
+  if (!r.ok) throw new Error(`Could not fetch post ${id} (error ${r.status}).`);
+  const wp = await r.json();
+  let html = String(wp.content?.rendered || "").replace(/\s(srcset|sizes)="[^"]*"/g, "");
+  const srcs = [...new Set([...html.matchAll(/<img[^>]+?src="([^"]+)"/g)].map((m) => m[1]))].slice(0, 15);
+  for (const src of srcs) {
+    const nid = await storeRemoteImage(env, decodeEntities(src));
+    if (nid) html = html.split(`"${src}"`).join(`"/img/${nid}"`);
+  }
+  const fm = wp._embedded?.["wp:featuredmedia"]?.[0];
+  const cover = fm?.source_url ? await storeRemoteImage(env, fm.source_url) : null;
+  let excerpt = decodeEntities(stripTags(wp.excerpt?.rendered));
+  if (/\[(…|\.\.\.)\]\s*$/.test(excerpt)) excerpt = excerpt.replace(/\s*\[(…|\.\.\.)\]\s*$/, "").replace(/[\s….,;:]+$/, "") + "…";
+  excerpt = excerpt.slice(0, 400);
+  const existing = (await getIndex(env)).find((x) => x.slug === wp.slug);
+  return savePost(env, {
+    title: decodeEntities(wp.title?.rendered), slug: wp.slug, date: String(wp.date).slice(0, 10), excerpt,
+    cover: cover || "", coverAlt: fm?.alt_text || decodeEntities(wp.title?.rendered), body: html, published: true, source: wp.link
+  }, existing ? wp.slug : null);
+}
+
+/* ---------- blog: pages ---------- */
+function postCards(posts, fmtDate) {
+  return `<ul class="posts">${posts.map((b) => `<li><a class="post-card" href="/blog/${esc(b.slug)}">
+    <div class="thumb">${b.cover ? `<img src="/img/${esc(b.cover)}" alt="${esc(b.coverAlt || "")}" loading="lazy" decoding="async">` : ""}</div>
+    <div class="txt"><h3>${esc(b.title)}</h3><time datetime="${esc(b.date)}">${esc(fmtDate(b.date))}</time>${b.excerpt ? `<p>${esc(b.excerpt)}</p>` : ""}</div></a></li>`).join("")}</ul>`;
+}
+const fmtDateGB = (d) => { try { return new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }); } catch { return d; } };
+
+function shell(c, base, o) {
+  const accent = safeColour(c.site.accent);
+  const v = encodeURIComponent(c.site.iconVersion);
+  const nav = navItems(c).map((n) => { const h = String(n.href || ""); return `<a href="${esc(safeUrl(h.startsWith("#") ? "/" + h : h))}">${esc(n.label)}</a>`; }).join("");
+  const img = o.ogImage || `${base}/icon-512.jpg?v=${v}`;
+  return `<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(o.title)}</title>
+<meta name="description" content="${esc(o.desc)}">
+<meta name="author" content="${esc(c.person.name)}">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+<link rel="canonical" href="${esc(base + o.path)}">
+<link rel="alternate" type="application/rss+xml" title="${esc(c.person.name)} — Blog" href="${esc(base)}/blog/feed.xml">
+<meta property="og:type" content="${esc(o.ogType || "website")}">
+<meta property="og:site_name" content="${esc(c.person.name)}">
+<meta property="og:title" content="${esc(o.ogTitle || o.title)}">
+<meta property="og:description" content="${esc(o.desc)}">
+<meta property="og:url" content="${esc(base + o.path)}">
+<meta property="og:image" content="${esc(img)}">
+<meta property="og:locale" content="en_GB">
+${o.extraHead || ""}
+<meta name="twitter:card" content="${o.ogImage ? "summary_large_image" : "summary"}">
+<meta name="twitter:title" content="${esc(o.ogTitle || o.title)}">
+<meta name="twitter:description" content="${esc(o.desc)}">
+<meta name="twitter:image" content="${esc(img)}">
+<meta name="theme-color" content="${accent}">
+<meta name="geo.region" content="${esc(c.site.region)}">
+<meta name="geo.placename" content="${esc(c.site.placename)}">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=${v}">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=${v}">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<script type="application/ld+json">${JSON.stringify(o.ld).replace(/</g, "\\u003c")}</script>
+<style>
+${CSS(accent)}
+.page{padding-top:110px;padding-bottom:80px}
+.crumbs{font-size:.9rem;color:var(--muted);margin:0 0 18px}.crumbs a{color:var(--muted)}
+.page-h{font-size:clamp(2.2rem,5vw,3.4rem);margin:0 0 10px}
+.article{max-width:760px;margin:0 auto}
+.article .meta{color:var(--muted);margin:0 0 26px}
+.article .cover{margin:0 0 32px;border-radius:var(--r);overflow:hidden}.article .cover img{width:100%;height:auto;display:block}
+.prose{font-size:1.1rem;line-height:1.75}
+.prose p,.prose li{color:#33393a}.prose h2{font-size:1.6rem;margin:40px 0 12px}.prose h3{font-size:1.3rem;margin:32px 0 10px}
+.prose img{max-width:100%;height:auto;border-radius:10px}.prose figure{margin:28px 0}.prose figcaption{font-size:.9rem;color:var(--muted);margin-top:8px;text-align:center}
+.prose blockquote{margin:28px 0;padding:6px 0 6px 22px;border-left:4px solid var(--accent);font-style:italic}
+.prose a{color:var(--accent)}.prose hr{border:0;border-top:1px solid rgba(0,0,0,.12);margin:36px 0}
+.prose table{border-collapse:collapse;width:100%}.prose td,.prose th{border:1px solid rgba(0,0,0,.12);padding:8px}
+.byline{display:flex;align-items:center;gap:14px;margin:44px 0 0;padding-top:24px;border-top:1px solid rgba(0,0,0,.1)}
+.byline img{width:52px;height:52px;border-radius:50%}.byline strong{display:block}
+.more-posts{margin-top:70px}
+${o.css || ""}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="topbar solid">
+  <a class="brand" href="/"><img src="/favicon-32.png?v=${v}" alt="" width="34" height="34">${esc(c.person.name)}</a>
+  <button class="menu-btn" id="menuBtn" aria-label="Menu" aria-expanded="false" aria-controls="nav">&#9776;</button>
+  <nav id="nav" aria-label="Main">${nav}</nav>
+</header>
+<main id="main" class="page">
+${o.body}
+</main>
+<footer>
+  <p>&copy; ${new Date().getFullYear()} ${esc(c.footer.text)} · <a href="${esc(safeUrl(privacyHref(c)))}">Privacy Policy</a> · <a href="/blog/feed.xml">RSS</a></p>
+</footer>
+<script>
+(function(){var nav=document.getElementById('nav'),mb=document.getElementById('menuBtn');mb.onclick=function(){mb.setAttribute('aria-expanded',nav.classList.toggle('open'))};})();
+</script>
+</body>
+</html>`;
+}
+
+function renderBlogIndex(c, base, posts) {
+  const personId = base + "/#person";
+  return shell(c, base, {
+    title: `Blog | ${c.person.name}`, path: "/blog",
+    desc: `News and stories from ${c.person.name}, a volunteer in ${c.site.placename}, ${c.site.county}.`,
+    ld: { "@context": "https://schema.org", "@graph": [
+      { "@type": "Blog", "@id": base + "/blog#blog", name: `${c.person.name} — Blog`, url: base + "/blog", inLanguage: "en-GB", author: { "@id": personId }, isPartOf: { "@id": base + "/#website" },
+        blogPost: posts.map((b) => ({ "@type": "BlogPosting", headline: b.title, url: `${base}/blog/${b.slug}`, datePublished: b.date, image: b.cover ? `${base}/img/${b.cover}` : undefined })) },
+      { "@type": "BreadcrumbList", itemListElement: [{ "@type": "ListItem", position: 1, name: "Home", item: base + "/" }, { "@type": "ListItem", position: 2, name: "Blog", item: base + "/blog" }] }
+    ] },
+    body: `<div class="wrap" style="max-width:1100px;margin:0 auto">
+  <p class="crumbs"><a href="/">Home</a> › Blog</p>
+  <h1 class="page-h">Blog</h1>
+  <p style="color:var(--muted);font-size:1.1rem;margin:0 0 36px">News and stories from my volunteering in ${esc(c.site.placename)} and beyond.</p>
+  ${posts.length ? postCards(posts, fmtDateGB) : `<p>No posts yet.</p>`}
+</div>`
+  });
+}
+
+function renderPost(c, base, post, others) {
+  const personId = base + "/#person";
+  const url = `${base}/blog/${post.slug}`;
+  const img = post.cover ? `${base}/img/${post.cover}` : null;
+  const v = encodeURIComponent(c.site.iconVersion);
+  const words = stripTags(post.body).split(/\s+/).filter(Boolean).length;
+  return shell(c, base, {
+    title: `${post.title} | ${c.person.name}`, ogTitle: post.title, path: `/blog/${post.slug}`, ogType: "article", ogImage: img,
+    desc: post.excerpt || post.title,
+    extraHead: `<meta property="article:published_time" content="${esc(post.date)}">
+<meta property="article:modified_time" content="${esc(post.updated || post.date)}">
+<meta property="article:author" content="${esc(c.person.name)}">`,
+    ld: { "@context": "https://schema.org", "@graph": [
+      { "@type": "BlogPosting", "@id": url + "#post", headline: post.title, description: post.excerpt || undefined, url, mainEntityOfPage: url,
+        datePublished: post.date, dateModified: (post.updated || post.date), inLanguage: "en-GB", wordCount: words,
+        image: img ? [img] : undefined, author: { "@id": personId, "@type": "Person", name: c.person.name, url: base + "/" },
+        publisher: { "@id": personId }, isPartOf: { "@id": base + "/blog#blog" } },
+      { "@type": "BreadcrumbList", itemListElement: [
+        { "@type": "ListItem", position: 1, name: "Home", item: base + "/" },
+        { "@type": "ListItem", position: 2, name: "Blog", item: base + "/blog" },
+        { "@type": "ListItem", position: 3, name: post.title, item: url }] }
+    ] },
+    body: `<article class="article">
+  <p class="crumbs"><a href="/">Home</a> › <a href="/blog">Blog</a></p>
+  <h1 class="page-h">${esc(post.title)}</h1>
+  <p class="meta"><time datetime="${esc(post.date)}">${esc(fmtDateGB(post.date))}</time> · ${Math.max(1, Math.round(words / 200))} min read</p>
+  ${post.cover ? `<figure class="cover"><img src="/img/${esc(post.cover)}" alt="${esc(post.coverAlt || "")}" fetchpriority="high"></figure>` : ""}
+  <div class="prose">${post.body}</div>
+  <div class="byline"><img src="/icon-192.png?v=${v}" alt=""><div><strong>${esc(c.person.name)}</strong><span style="color:var(--muted)">${esc(c.person.jobTitle || "")}${c.site.placename ? ", " + esc(c.site.placename) : ""}</span></div></div>
+  <p><a class="button back" href="/blog" style="margin-top:28px">&larr; All posts</a></p>
+</article>
+${others.length ? `<section class="more-posts" style="max-width:1100px;margin:70px auto 0"><h2>More posts</h2>${postCards(others, fmtDateGB)}</section>` : ""}`
+  });
+}
+
+function rssFeed(c, base, posts) {
+  const x = (s) => esc(s);
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+<channel>
+  <title>${x(c.person.name)} — Blog</title>
+  <link>${x(base)}/blog</link>
+  <description>${x(c.site.description)}</description>
+  <language>en-gb</language>
+  <atom:link href="${x(base)}/blog/feed.xml" rel="self" type="application/rss+xml"/>
+${posts.slice(0, 30).map((b) => `  <item>
+    <title>${x(b.title)}</title>
+    <link>${x(base)}/blog/${x(b.slug)}</link>
+    <guid isPermaLink="true">${x(base)}/blog/${x(b.slug)}</guid>
+    <pubDate>${new Date(b.date + "T12:00:00Z").toUTCString()}</pubDate>
+    <description>${x(b.excerpt || "")}</description>
+  </item>`).join("\n")}
+</channel>
+</rss>`;
+}
+
 /* ---------- router ---------- */
 const SEC = { "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin" };
 
@@ -653,12 +988,26 @@ export default {
 
       const c = await getContent(env);
       const base = baseUrl(c, req);
+      const allPosts = await getIndex(env);
+      c.blog = allPosts.filter((b) => b.published);
+      const html = (body, status = 200, age = 120) => new Response(body, { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": `public, max-age=${age}`, ...SEC } });
       const text = (body, type) => new Response(body, { headers: { "content-type": type, "cache-control": "public, max-age=300", ...SEC } });
 
       if (p === "/robots.txt") return text(robotsTxt(base), "text/plain; charset=utf-8");
       if (p === "/sitemap.xml") return text(sitemap(c, base), "application/xml; charset=utf-8");
       if (p === "/llms.txt" || p === "/llms-full.txt") return text(llmsTxt(c, base), "text/plain; charset=utf-8");
       if (p === "/manifest.webmanifest") return text(manifest(c), "application/manifest+json");
+
+      if (p === "/blog" || p === "/blog/") return html(renderBlogIndex(c, base, c.blog));
+      if (p === "/blog/feed.xml" || p === "/feed" || p === "/feed/") return text(rssFeed(c, base, c.blog), "application/rss+xml; charset=utf-8");
+      const bp = p.match(/^\/blog\/([a-z0-9-]{1,90})\/?$/);
+      if (bp) {
+        const post = c.blog.some((b) => b.slug === bp[1]) ? await env.SITE.get("post:" + bp[1], "json") : null;
+        if (post) return html(renderPost(c, base, post, c.blog.filter((b) => b.slug !== post.slug).slice(0, 3)));
+      }
+      // Old WordPress permalinks (/2026/07/19/slug/) → new blog URLs
+      const wpLink = p.match(/^\/\d{4}\/\d{2}\/\d{2}\/([a-z0-9-]{1,90})\/?$/);
+      if (wpLink && c.blog.some((b) => b.slug === wpLink[1])) return Response.redirect(`${base}/blog/${wpLink[1]}`, 301);
 
       if (p === "/privacy-policy" || p === "/privacy-policy/" || p === "/privacy")
         return new Response(renderPrivacy(c, base), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300", ...SEC } });
