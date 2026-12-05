@@ -132,7 +132,12 @@ async function getContent(env) {
   return stored ? merge(DEFAULT_CONTENT, stored) : structuredClone(DEFAULT_CONTENT);
 }
 
-const baseUrl = (c, req) => (c.site.url || new URL(req.url).origin).replace(/\/+$/, "");
+const baseUrl = (c, req) => {
+  let u = String(c.site.url || "").trim();
+  if (!u) return new URL(req.url).origin;
+  if (!/^https?:\/\//i.test(u)) u = "https://" + u;
+  try { return new URL(u).origin; } catch { return new URL(req.url).origin; }
+};
 
 /* ---------- auth ---------- */
 async function hmacKey(env) {
