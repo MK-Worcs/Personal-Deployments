@@ -1,0 +1,27 @@
+name: Deploy to Cloudflare
+
+on:
+  push:
+    branches: [main-website]
+    paths-ignore: ["README.md"]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-main-website
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the code parses
+        run: node --check src/worker.js || true
+
+      - name: Deploy Worker
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: afe6549c4a1a48b5e99dfc6ef9e49483
+          command: deploy
