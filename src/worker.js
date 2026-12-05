@@ -85,7 +85,27 @@ const DEFAULT_CONTENT = {
       { label: "Facebook", url: "https://www.facebook.com/matthewjk12344/" }
     ]
   },
-  footer: { text: "Matthew Kenny", privacyUrl: "https://matthewkenny.site/privacy-policy/" },
+  footer: { text: "Matthew Kenny", privacyUrl: "/privacy-policy" },
+  privacy: {
+    title: "Privacy Policy",
+    updated: "2026-12-05",
+    intro: "This policy explains what information this website collects when you visit it, why, and what your rights are. In short: there are no forms, no visitor accounts, no advertising and no tracking or analytics cookies, and I never sell anyone's information.",
+    sections: [
+      { heading: "Who I am", body: "This website is run by Matthew Kenny, a volunteer based in Droitwich Spa, Worcestershire. I am responsible for (the \"data controller\" of) any personal information collected through this website.\n\nIf you have a question about this policy or your information, please contact me using the links in the \"How to contact me\" section below." },
+      { heading: "Information collected when you visit", body: "This website is hosted by Cloudflare. When you visit, Cloudflare automatically processes technical information so it can deliver the pages to you and protect the site from attacks and abuse. This includes:\n\n- your IP address\n- your browser and device type\n- the pages you request, and the date and time\n\nCloudflare may keep this information in short-term logs for security and reliability. I do not use it to identify you, build a profile of you, or track you across other websites.\n\nThe website's text styles (fonts) are loaded from Google Fonts. To do this, your browser connects to Google's servers, which means Google receives your IP address." },
+      { heading: "Cookies", body: "This website does not use any cookies for visitors. There are no advertising, analytics or tracking cookies.\n\nThe only cookie is a sign-in cookie for the private editing area of the site, which only I use. It is strictly necessary for that area to work and expires after 7 days." },
+      { heading: "Security of the editing area", body: "If someone tries to sign in to the private editing area and gets the password wrong, the IP address used is stored for up to 15 minutes. This is only to block attempts to guess the password, and it is deleted automatically." },
+      { heading: "Photos", body: "This website shows photos from my volunteering and community events. If you appear in a photo and would like it removed, please contact me and I will remove it as quickly as I can. You do not need to give a reason." },
+      { heading: "If you contact me", body: "If you message me on Instagram or Facebook, your message is handled by that platform under its own privacy policy. I use your message and details only to reply to you and to deal with what you have asked about. I will not add you to any mailing list or share your details with anyone else without your permission." },
+      { heading: "Links to other websites", body: "This website links to other websites, including the groups I volunteer with, news articles and social media. Those websites have their own privacy policies, and I am not responsible for how they use your information. Please check their policies when you visit them." },
+      { heading: "Legal basis for using your information", body: "Under UK data protection law (the UK GDPR and the Data Protection Act 2018), I rely on legitimate interests to process the limited information described above: running a secure, working website and sharing my community work. You have the right to object to this at any time." },
+      { heading: "Where your information is processed", body: "Cloudflare and Google operate worldwide, so some technical information may be processed outside the UK. Where this happens, it is protected by the safeguards that UK data protection law requires." },
+      { heading: "How long information is kept", body: "- Cloudflare's technical logs: kept for short periods under Cloudflare's own policies\n- Failed sign-in records: up to 15 minutes\n- Messages you send me: only as long as needed to deal with your enquiry" },
+      { heading: "Your rights", body: "You have the right to:\n\n- ask what information I hold about you and get a copy\n- ask me to correct information that is wrong\n- ask me to delete your information\n- object to, or ask me to limit, how I use your information\n\nTo use any of these rights, contact me. If you are unhappy with how I have handled your information, you can complain to the Information Commissioner's Office (ICO) at ico.org.uk." },
+      { heading: "How to contact me", body: "You can contact me about privacy, or ask for a photo to be removed, by messaging me on Instagram or Facebook. The links are in the \"Get in touch\" section of my home page." },
+      { heading: "Changes to this policy", body: "I may update this policy from time to time, for example if the website changes. The date at the top shows when it was last updated." }
+    ]
+  },
   updatedAt: "2026-12-05T21:00:00Z"
 };
 
@@ -271,7 +291,7 @@ function llmsTxt(c, base) {
   if (c.news.show) L.push(`## ${c.news.heading}`, "", ...c.news.items.map((n) => `- [${n.title}](${n.url})${n.date ? " (" + n.date + ")" : ""}${n.summary ? ": " + n.summary : ""}`), "");
   if (c.faq.show) L.push(`## ${c.faq.heading}`, "", ...c.faq.items.flatMap((f) => [`### ${f.q}`, "", f.a, ""]));
   if (c.contact.show) L.push(`## ${c.contact.heading}`, "", c.contact.text, "", ...c.contact.links.map((l) => `- [${l.label}](${l.url})`), "");
-  L.push("## Site", "", `- [Home](${base}/)`, `- [Sitemap](${base}/sitemap.xml)`, "");
+  L.push("## Site", "", `- [Home](${base}/)`, `- [Privacy policy](${base}/privacy-policy)`, `- [Sitemap](${base}/sitemap.xml)`, "");
   return L.join("\n");
 }
 
@@ -310,6 +330,7 @@ const sitemap = (c, base) => `<?xml version="1.0" encoding="UTF-8"?>
     <priority>1.0</priority>${(c.photos || []).map((p) => `
     <image:image><image:loc>${esc(base)}/img/${esc(p.id)}</image:loc></image:image>`).join("")}
   </url>
+  <url><loc>${esc(base)}/privacy-policy</loc><lastmod>${esc(String(c.privacy?.updated || c.updatedAt.slice(0, 10)))}</lastmod></url>
   <url><loc>${esc(base)}/llms.txt</loc><lastmod>${esc(c.updatedAt.slice(0, 10))}</lastmod></url>
 </urlset>`;
 
@@ -320,59 +341,7 @@ const manifest = (c) => JSON.stringify({
 });
 
 /* ---------- page ---------- */
-function render(c, base) {
-  const accent = safeColour(c.site.accent);
-  const v = encodeURIComponent(c.site.iconVersion);
-  const photos = c.photos || [];
-  const first = photos[0];
-  const ogImage = first ? `${base}/img/${first.id}` : `${base}/icon-512.jpg?v=${v}`;
-  const fmtDate = (d) => { try { return new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }); } catch { return d; } };
-
-  const slides = photos.length
-    ? photos.map((p, i) => `<figure class="slide${i ? "" : " active"}"><img src="/img/${esc(p.id)}" alt="${esc(p.alt)}"${p.w ? ` width="${+p.w}" height="${+p.h}"` : ""} ${i ? 'loading="lazy"' : 'fetchpriority="high"'} decoding="async">${p.caption ? `<figcaption>${esc(p.caption)}</figcaption>` : ""}</figure>`).join("")
-    : ["#2f5d50,#1f2a26", "#b8893b,#5a3f1c", "#3d5a80,#1b2a3a"].map((g, i) => `<figure class="slide placeholder${i ? "" : " active"}" style="background:linear-gradient(135deg,${g})"></figure>`).join("");
-  const count = photos.length || 3;
-
-  return `<!DOCTYPE html>
-<html lang="en-GB">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(c.site.title)}</title>
-<meta name="description" content="${esc(c.site.description)}">
-<meta name="keywords" content="${esc(c.site.keywords)}">
-<meta name="author" content="${esc(c.person.name)}">
-<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
-<link rel="canonical" href="${esc(base)}/">
-<link rel="alternate" type="text/plain" title="LLM summary" href="${esc(base)}/llms.txt">
-<meta name="geo.region" content="${esc(c.site.region)}">
-<meta name="geo.placename" content="${esc(c.site.placename)}">
-${c.site.lat && c.site.lng ? `<meta name="geo.position" content="${esc(c.site.lat)};${esc(c.site.lng)}">\n<meta name="ICBM" content="${esc(c.site.lat)}, ${esc(c.site.lng)}">` : ""}
-<meta property="og:type" content="profile">
-<meta property="og:site_name" content="${esc(c.person.name)}">
-<meta property="og:title" content="${esc(c.site.title)}">
-<meta property="og:description" content="${esc(c.site.description)}">
-<meta property="og:url" content="${esc(base)}/">
-<meta property="og:image" content="${esc(ogImage)}">
-<meta property="og:locale" content="en_GB">
-<meta property="profile:first_name" content="${esc(c.person.name.split(" ")[0])}">
-<meta property="profile:last_name" content="${esc(c.person.name.split(" ").slice(1).join(" "))}">
-<meta name="twitter:card" content="${first ? "summary_large_image" : "summary"}">
-<meta name="twitter:title" content="${esc(c.site.title)}">
-<meta name="twitter:description" content="${esc(c.site.description)}">
-<meta name="twitter:image" content="${esc(ogImage)}">
-<meta name="theme-color" content="${accent}">
-<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=${v}">
-<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png?v=${v}">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=${v}">
-<link rel="manifest" href="/manifest.webmanifest">
-${first ? `<link rel="preload" as="image" href="/img/${esc(first.id)}" fetchpriority="high">` : ""}
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<script type="application/ld+json">${jsonLd(c, base)}</script>
-<style>
-:root{--ink:#1c1f1d;--muted:#5b625e;--paper:#f6f3ee;--card:#fff;--accent:${accent};--gold:#b8893b;--r:14px}
+const CSS = (accent) => `:root{--ink:#1c1f1d;--muted:#5b625e;--paper:#f6f3ee;--card:#fff;--accent:${accent};--gold:#b8893b;--r:14px}
 *{box-sizing:border-box}html{scroll-behavior:smooth}
 body{margin:0;font-family:Inter,system-ui,sans-serif;color:var(--ink);background:var(--paper);line-height:1.6}
 h1,h2,h3{font-family:Fraunces,Georgia,serif;font-weight:600;line-height:1.15}
@@ -426,7 +395,63 @@ main{max-width:1100px;margin:0 auto;padding:0 clamp(20px,5vw,40px)}
 footer{background:#1f2a26;color:#cfd6d2;text-align:center;padding:26px;font-size:.9rem}footer a{color:#fff}
 @media(max-width:760px){.menu-btn{display:block}.topbar nav{display:none;position:absolute;top:100%;left:0;right:0;flex-direction:column;gap:0;background:var(--paper)}.topbar nav.open{display:flex}.topbar nav a{color:var(--ink);padding:14px 24px;border-top:1px solid rgba(0,0,0,.08)}.about{grid-template-columns:1fr}.nav-btn{display:none}.hero-text{bottom:14vh;right:20px}.slide figcaption{display:none}}
 @media(prefers-reduced-motion:reduce){.slide,.slide img{transition:opacity .4s;transform:none!important}html{scroll-behavior:auto}}
-</style>
+`;
+
+const privacyHref = (c) => { const u = String(c.footer.privacyUrl || "").trim(); return !u || /matthewkenny\.site\/privacy-policy/.test(u) ? "/privacy-policy" : u; };
+
+function render(c, base) {
+  const accent = safeColour(c.site.accent);
+  const v = encodeURIComponent(c.site.iconVersion);
+  const photos = c.photos || [];
+  const first = photos[0];
+  const ogImage = first ? `${base}/img/${first.id}` : `${base}/icon-512.jpg?v=${v}`;
+  const fmtDate = (d) => { try { return new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }); } catch { return d; } };
+
+  const slides = photos.length
+    ? photos.map((p, i) => `<figure class="slide${i ? "" : " active"}"><img src="/img/${esc(p.id)}" alt="${esc(p.alt)}"${p.w ? ` width="${+p.w}" height="${+p.h}"` : ""} ${i ? 'loading="lazy"' : 'fetchpriority="high"'} decoding="async">${p.caption ? `<figcaption>${esc(p.caption)}</figcaption>` : ""}</figure>`).join("")
+    : ["#2f5d50,#1f2a26", "#b8893b,#5a3f1c", "#3d5a80,#1b2a3a"].map((g, i) => `<figure class="slide placeholder${i ? "" : " active"}" style="background:linear-gradient(135deg,${g})"></figure>`).join("");
+  const count = photos.length || 3;
+
+  return `<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(c.site.title)}</title>
+<meta name="description" content="${esc(c.site.description)}">
+<meta name="keywords" content="${esc(c.site.keywords)}">
+<meta name="author" content="${esc(c.person.name)}">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+<link rel="canonical" href="${esc(base)}/">
+<link rel="alternate" type="text/plain" title="LLM summary" href="${esc(base)}/llms.txt">
+<meta name="geo.region" content="${esc(c.site.region)}">
+<meta name="geo.placename" content="${esc(c.site.placename)}">
+${c.site.lat && c.site.lng ? `<meta name="geo.position" content="${esc(c.site.lat)};${esc(c.site.lng)}">\n<meta name="ICBM" content="${esc(c.site.lat)}, ${esc(c.site.lng)}">` : ""}
+<meta property="og:type" content="profile">
+<meta property="og:site_name" content="${esc(c.person.name)}">
+<meta property="og:title" content="${esc(c.site.title)}">
+<meta property="og:description" content="${esc(c.site.description)}">
+<meta property="og:url" content="${esc(base)}/">
+<meta property="og:image" content="${esc(ogImage)}">
+<meta property="og:locale" content="en_GB">
+<meta property="profile:first_name" content="${esc(c.person.name.split(" ")[0])}">
+<meta property="profile:last_name" content="${esc(c.person.name.split(" ").slice(1).join(" "))}">
+<meta name="twitter:card" content="${first ? "summary_large_image" : "summary"}">
+<meta name="twitter:title" content="${esc(c.site.title)}">
+<meta name="twitter:description" content="${esc(c.site.description)}">
+<meta name="twitter:image" content="${esc(ogImage)}">
+<meta name="theme-color" content="${accent}">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=${v}">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png?v=${v}">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=${v}">
+<link rel="manifest" href="/manifest.webmanifest">
+${first ? `<link rel="preload" as="image" href="/img/${esc(first.id)}" fetchpriority="high">` : ""}
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<script type="application/ld+json">${jsonLd(c, base)}</script>
+<style>
+${CSS(accent)}</style>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -487,7 +512,7 @@ footer{background:#1f2a26;color:#cfd6d2;text-align:center;padding:26px;font-size
 </main>
 
 <footer>
-  <p>&copy; ${new Date().getFullYear()} ${esc(c.footer.text)}${c.footer.privacyUrl ? ` · <a href="${esc(safeUrl(c.footer.privacyUrl))}">Privacy Policy</a>` : ""}</p>
+  <p>&copy; ${new Date().getFullYear()} ${esc(c.footer.text)} · <a href="${esc(safeUrl(privacyHref(c)))}">Privacy Policy</a></p>
 </footer>
 
 <script>
@@ -514,6 +539,82 @@ footer{background:#1f2a26;color:#cfd6d2;text-align:center;padding:26px;font-size
   mb.onclick=function(){mb.setAttribute('aria-expanded',nav.classList.toggle('open'))};
   nav.onclick=function(e){if(e.target.tagName==='A')nav.classList.remove('open')};
 })();
+</script>
+</body>
+</html>`;
+}
+
+/* ---------- privacy policy page ---------- */
+function fmtBody(text) {
+  return String(text || "").split(/\n{2,}/).map((block) => {
+    const lines = block.split("\n").filter((l) => l.trim());
+    if (lines.length && lines.every((l) => /^\s*[-•]\s+/.test(l)))
+      return "<ul>" + lines.map((l) => "<li>" + esc(l.replace(/^\s*[-•]\s+/, "")) + "</li>").join("") + "</ul>";
+    return "<p>" + lines.map(esc).join("<br>") + "</p>";
+  }).join("");
+}
+function renderPrivacy(c, base) {
+  const accent = safeColour(c.site.accent);
+  const v = encodeURIComponent(c.site.iconVersion);
+  const pv = c.privacy || {};
+  const title = `${pv.title || "Privacy Policy"} | ${c.person.name}`;
+  const desc = pv.intro ? String(pv.intro).slice(0, 155) : `Privacy policy for ${c.person.name}'s website.`;
+  const fmtDate = (d) => { try { return new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }); } catch { return d; } };
+  const nav = (c.nav || []).map((n) => { const h = String(n.href || ""); return `<a href="${esc(safeUrl(h.startsWith("#") ? "/" + h : h))}">${esc(n.label)}</a>`; }).join("");
+  const ld = JSON.stringify({ "@context": "https://schema.org", "@type": "WebPage", name: pv.title || "Privacy Policy", url: base + "/privacy-policy", inLanguage: "en-GB",
+    dateModified: pv.updated || undefined, isPartOf: { "@id": base + "/#website" }, about: { "@id": base + "/#person" } }).replace(/</g, "\\u003c");
+  return `<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)}</title>
+<meta name="description" content="${esc(desc)}">
+<meta name="robots" content="index, follow">
+<link rel="canonical" href="${esc(base)}/privacy-policy">
+<meta property="og:type" content="website">
+<meta property="og:title" content="${esc(title)}">
+<meta property="og:description" content="${esc(desc)}">
+<meta property="og:url" content="${esc(base)}/privacy-policy">
+<meta property="og:locale" content="en_GB">
+<meta name="theme-color" content="${accent}">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=${v}">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=${v}">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<script type="application/ld+json">${ld}</script>
+<style>
+${CSS(accent)}
+.legal{max-width:760px;padding-top:120px;padding-bottom:80px}
+.legal h1{font-size:clamp(2.2rem,5vw,3.2rem);margin:0 0 8px}
+.legal .updated{color:var(--muted);margin:0 0 28px;font-size:.95rem}
+.legal .intro{font-size:1.15rem;color:var(--ink)}
+.legal h2{font-size:1.45rem;margin:40px 0 10px}
+.legal p,.legal li{color:var(--muted);font-size:1.05rem}
+.legal ul{padding-left:1.3em}.legal li{margin:4px 0}
+.legal .back{display:inline-block;margin-top:40px}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="topbar solid">
+  <a class="brand" href="/"><img src="/favicon-32.png?v=${v}" alt="" width="34" height="34">${esc(c.person.name)}</a>
+  <button class="menu-btn" id="menuBtn" aria-label="Menu" aria-expanded="false" aria-controls="nav">&#9776;</button>
+  <nav id="nav" aria-label="Main">${nav}</nav>
+</header>
+<main id="main" class="legal">
+  <h1>${esc(pv.title || "Privacy Policy")}</h1>
+  ${pv.updated ? `<p class="updated">Last updated: <time datetime="${esc(pv.updated)}">${esc(fmtDate(pv.updated))}</time></p>` : ""}
+  ${pv.intro ? `<p class="intro">${esc(pv.intro)}</p>` : ""}
+  ${(pv.sections || []).map((sct) => `<section><h2>${esc(sct.heading)}</h2>${fmtBody(sct.body)}</section>`).join("")}
+  <a class="button back" href="/">&larr; Back to home</a>
+</main>
+<footer>
+  <p>&copy; ${new Date().getFullYear()} ${esc(c.footer.text)}</p>
+</footer>
+<script>
+(function(){var nav=document.getElementById('nav'),mb=document.getElementById('menuBtn');mb.onclick=function(){mb.setAttribute('aria-expanded',nav.classList.toggle('open'))};})();
 </script>
 </body>
 </html>`;
@@ -553,6 +654,9 @@ export default {
       if (p === "/sitemap.xml") return text(sitemap(c, base), "application/xml; charset=utf-8");
       if (p === "/llms.txt" || p === "/llms-full.txt") return text(llmsTxt(c, base), "text/plain; charset=utf-8");
       if (p === "/manifest.webmanifest") return text(manifest(c), "application/manifest+json");
+
+      if (p === "/privacy-policy" || p === "/privacy-policy/" || p === "/privacy")
+        return new Response(renderPrivacy(c, base), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300", ...SEC } });
 
       if (p === "/" || p === "/index.html")
         return new Response(render(c, base), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=60", ...SEC } });

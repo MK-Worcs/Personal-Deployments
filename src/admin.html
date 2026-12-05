@@ -118,7 +118,10 @@ const TABS = [
     ['contact.links', 'Buttons / social links', 'list', [['label', 'Label'], ['url', 'Link']], 'Link']] },
   { id: 'menu', title: 'Menu & footer', fields: [
     ['nav', 'Menu links', 'list', [['label', 'Label'], ['href', 'Link (#about, #groups, #news, #faq, #contact or a full URL)']], 'Menu link'],
-    ['footer.text', 'Footer name'], ['footer.privacyUrl', 'Privacy policy link', 'text', 'Leave empty to hide']] },
+    ['footer.text', 'Footer name'], ['footer.privacyUrl', 'Privacy policy link', 'text', 'Leave as /privacy-policy to use the policy on this site (edit it in the Privacy policy tab).']] },
+  { id: 'privacy', title: 'Privacy policy', hint: 'Shown at /privacy-policy and linked from the footer. In section text, leave a blank line between paragraphs, and start lines with "- " to make a bulleted list.', fields: [
+    ['privacy.title', 'Page title'], ['privacy.updated', 'Last updated', 'date', 'Change this whenever you edit the policy.'], ['privacy.intro', 'Introduction', 'textarea'],
+    ['privacy.sections', 'Sections', 'list', [['heading', 'Heading'], ['body', 'Text', 'textarea']], 'Section']] },
   { id: 'seo', title: 'SEO & search', custom: seoPanel },
   { id: 'icon', title: 'Site icon', custom: iconPanel },
   { id: 'backup', title: 'Backup', custom: backupPanel }
