@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Site admin</title>
+<link rel="icon" href="/favicon-32.png">
+<style>
+:root{--accent:#2f5d50;--ink:#1c1f1d;--muted:#5b625e;--line:#e2ded6;--bg:#f6f3ee;--danger:#a33a2b}
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink);font-size:15px}
+button,input,textarea,select{font:inherit}
+.btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:8px 14px;cursor:pointer;color:var(--ink)}
+.btn:hover{border-color:#bbb}.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.btn.danger{color:var(--danger)}.btn.small{padding:4px 10px;font-size:13px}
+.btn:disabled{opacity:.5;cursor:default}
+#login{max-width:360px;margin:12vh auto;background:#fff;border-radius:14px;padding:32px;box-shadow:0 10px 40px rgba(0,0,0,.08)}
+#login h1{margin:0 0 6px;font-size:22px}#login p{color:var(--muted);margin:0 0 20px}
+#login input{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:8px;margin-bottom:12px}
+#login .btn{width:100%;padding:11px}
+.err{color:var(--danger);min-height:20px;font-size:14px}
+header{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px;padding:10px 18px;flex-wrap:wrap}
+header img{width:30px;height:30px;border-radius:50%}
+header strong{flex:1;font-size:16px}
+#status{font-size:13px;color:var(--muted)}
+#status.dirty{color:#a06a00;font-weight:600}
+.layout{display:grid;grid-template-columns:220px 1fr;max-width:1100px;margin:0 auto;gap:24px;padding:24px 18px 80px}
+aside nav{position:sticky;top:76px;display:flex;flex-direction:column;gap:2px}
+aside nav a{padding:9px 12px;border-radius:8px;text-decoration:none;color:var(--ink)}
+aside nav a.on{background:#fff;font-weight:600;box-shadow:0 1px 0 var(--line)}
+.panel{background:#fff;border-radius:14px;padding:24px;box-shadow:0 1px 0 var(--line)}
+.panel h2{margin:0 0 4px;font-size:20px}.panel .hint{color:var(--muted);margin:0 0 20px;font-size:14px}
+.field{margin-bottom:16px}.field>label{display:block;font-weight:600;font-size:13px;margin-bottom:6px}
+.field input[type=text],.field input[type=url],.field input[type=number],.field input[type=date],.field textarea{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:#fff}
+.field textarea{min-height:90px;resize:vertical;line-height:1.5}
+.field small{color:var(--muted);display:block;margin-top:4px;font-size:12px}
+.count{float:right;font-weight:400;color:var(--muted)}.count.over{color:var(--danger)}
+.item{border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:12px;background:#fcfbf9}
+.item-bar{display:flex;gap:6px;justify-content:flex-end;margin-bottom:8px}
+.item-bar span{flex:1;font-weight:600;font-size:13px;color:var(--muted);align-self:center}
+.check{display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px;margin-bottom:16px}
+.photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px;margin-top:16px}
+.photo{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fcfbf9}
+.photo img{width:100%;aspect-ratio:16/9;object-fit:cover;display:block;background:#ddd}
+.photo .body{padding:10px}.photo input{width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:6px;margin-bottom:6px;font-size:13px}
+.photo .row{display:flex;gap:6px}
+.drop{border:2px dashed var(--line);border-radius:12px;padding:28px;text-align:center;color:var(--muted);cursor:pointer}
+.drop.over{border-color:var(--accent);background:#eef4f1}
+.iconrow{display:flex;align-items:center;gap:18px}.iconrow img{width:96px;height:96px;border-radius:50%;box-shadow:0 2px 10px rgba(0,0,0,.1)}
+.serp{border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:20px;font-family:arial,sans-serif}
+.serp .u{color:#202124;font-size:13px}.serp .t{color:#1a0dab;font-size:19px;margin:3px 0}.serp .d{color:#4d5156;font-size:14px}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:999px;opacity:0;transition:opacity .3s;pointer-events:none}
+.toast.show{opacity:1}
+@media(max-width:760px){.layout{grid-template-columns:1fr}aside nav{position:static;flex-direction:row;overflow-x:auto}aside nav a{white-space:nowrap}}
+</style>
+</head>
+<body>
+
+<div id="login" hidden>
+  <h1>Site admin</h1>
+  <p id="loginMsg">Sign in to edit your website.</p>
+  <form id="loginForm">
+    <input type="password" id="pw" placeholder="Admin password" autocomplete="current-password" required>
+    <div class="err" id="loginErr"></div>
+    <button class="btn primary">Sign in</button>
+  </form>
+</div>
+
+<div id="app" hidden>
+  <header>
+    <img src="/favicon-32.png" alt="">
+    <strong>Site admin</strong>
+    <span id="status">All changes saved</span>
+    <a class="btn" href="/" target="_blank">View site</a>
+    <button class="btn primary" id="save" disabled>Save &amp; publish</button>
+    <button class="btn" id="logout">Sign out</button>
+  </header>
+  <div class="layout">
+    <aside><nav id="tabs"></nav></aside>
+    <section class="panel" id="panel"></section>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+const h = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'text') e.textContent = v; else if (v !== false && v != null) e.setAttribute(k, v === true ? '' : v); } kids.flat().forEach(k => k != null && e.append(k)); return e; };
+const getP = (o, p) => p.split('.').reduce((a, k) => (a == null ? a : a[k]), o);
+const setP = (o, p, v) => { const ks = p.split('.'); const last = ks.pop(); const t = ks.reduce((a, k) => (a[k] ??= {}), o); t[last] = v; };
+const api = (path, opts = {}) => fetch(path, { credentials: 'same-origin', ...opts, headers: { 'x-admin': '1', ...(opts.headers || {}) } });
+
+let C = null, dirty = false, tab = 'photos';
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('show'), 2600); }
+function markDirty() { dirty = true; $('#save').disabled = false; const s = $('#status'); s.textContent = 'Unsaved changes'; s.className = 'dirty'; }
+addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+/* ---- editor definitions ---- */
+const TABS = [
+  { id: 'photos', title: 'Slideshow photos', hint: 'Photos for the slideshow at the top of the page. Drag in or choose photos; they are resized automatically. Add alt text describing each photo — it helps search engines and screen readers.', custom: photosPanel },
+  { id: 'hero', title: 'Top of page', hint: 'The text that sits over the slideshow.', fields: [
+    ['hero.eyebrow', 'Small line above your name'], ['hero.heading', 'Main heading'], ['hero.lede', 'Intro text', 'textarea'],
+    ['hero.buttonText', 'Button text', 'text', 'Leave empty to hide the button'], ['hero.buttonLink', 'Button link'], ['hero.interval', 'Seconds per photo', 'number']] },
+  { id: 'about', title: 'About', fields: [
+    ['about.heading', 'Heading'], ['about.paragraphs', 'Paragraphs', 'paras'],
+    ['about.award.label', 'Award box label'], ['about.award.title', 'Award name', 'text', 'Leave empty to hide the award box'], ['about.award.subtitle', 'Award detail']] },
+  { id: 'groups', title: 'Volunteering', fields: [
+    ['groups.show', 'Show this section', 'check'], ['groups.heading', 'Heading'],
+    ['groups.items', 'Groups', 'list', [['name', 'Name'], ['url', 'Website link'], ['description', 'Short description (optional)', 'textarea']], 'Group']] },
+  { id: 'news', title: 'News', fields: [
+    ['news.show', 'Show this section', 'check'], ['news.heading', 'Heading'],
+    ['news.items', 'News items', 'list', [['title', 'Title'], ['url', 'Link'], ['date', 'Date', 'date'], ['summary', 'Summary (optional)', 'textarea']], 'News item']] },
+  { id: 'faq', title: 'FAQ', hint: 'Questions and answers help search engines and AI assistants answer questions about you. Write each answer as a full sentence that makes sense on its own.', fields: [
+    ['faq.show', 'Show this section', 'check'], ['faq.heading', 'Heading'],
+    ['faq.items', 'Questions', 'list', [['q', 'Question'], ['a', 'Answer', 'textarea']], 'Question']] },
+  { id: 'contact', title: 'Contact', fields: [
+    ['contact.show', 'Show this section', 'check'], ['contact.heading', 'Heading'], ['contact.text', 'Text', 'textarea'],
+    ['contact.links', 'Buttons / social links', 'list', [['label', 'Label'], ['url', 'Link']], 'Link']] },
+  { id: 'menu', title: 'Menu & footer', fields: [
+    ['nav', 'Menu links', 'list', [['label', 'Label'], ['href', 'Link (#about, #groups, #news, #faq, #contact or a full URL)']], 'Menu link'],
+    ['footer.text', 'Footer name'], ['footer.privacyUrl', 'Privacy policy link', 'text', 'Leave empty to hide']] },
+  { id: 'seo', title: 'SEO & search', custom: seoPanel },
+  { id: 'icon', title: 'Site icon', custom: iconPanel },
+  { id: 'backup', title: 'Backup', custom: backupPanel }
+];
+
+/* ---- generic fields ---- */
+function counter(input, max) {
+  const c = h('span', { class: 'count' });
+  const upd = () => { c.textContent = input.value.length + ' / ' + max; c.classList.toggle('over', input.value.length > max); };
+  input.addEventListener('input', upd); upd(); return c;
+}
+function inputFor(type, value, onChange) {
+  if (type === 'textarea') { const t = h('textarea', {}); t.value = value ?? ''; t.oninput = () => onChange(t.value); return t; }
+  const i = h('input', { type: type === 'number' ? 'number' : type === 'date' ? 'date' : 'text' }); i.value = value ?? '';
+  i.oninput = () => onChange(type === 'number' ? Number(i.value) : i.value); return i;
+}
+function field([path, label, type = 'text', extra, itemName], root = C, rerender) {
+  if (type === 'check') {
+    const cb = h('input', { type: 'checkbox' }); cb.checked = !!getP(root, path);
+    cb.onchange = () => { setP(root, path, cb.checked); markDirty(); };
+    return h('label', { class: 'check' }, cb, label);
+  }
+  if (type === 'paras') {
+    const wrap = h('div', { class: 'field' }, h('label', { text: label }));
+    const draw = () => {
+      wrap.querySelectorAll('.item,.add').forEach(e => e.remove());
+      const arr = getP(root, path) || [];
+      arr.forEach((p, i) => {
+        const t = inputFor('textarea', p, v => { arr[i] = v; markDirty(); });
+        wrap.append(h('div', { class: 'item' }, h('div', { class: 'item-bar' }, h('span', { text: 'Paragraph ' + (i + 1) }), moveBtns(arr, i, draw)), t));
+      });
+      wrap.append(h('button', { class: 'btn small add', onclick: () => { arr.push(''); setP(root, path, arr); markDirty(); draw(); } }, '+ Add paragraph'));
+    };
+    draw(); return wrap;
+  }
+  if (type === 'list') {
+    const wrap = h('div', { class: 'field' }, h('label', { text: label }));
+    const draw = () => {
+      wrap.querySelectorAll('.item,.add').forEach(e => e.remove());
+      const arr = getP(root, path) || [];
+      arr.forEach((it, i) => {
+        wrap.append(h('div', { class: 'item' },
+          h('div', { class: 'item-bar' }, h('span', { text: itemName + ' ' + (i + 1) }), moveBtns(arr, i, draw)),
+          extra.map(f => field(f, it))));
+      });
+      wrap.append(h('button', { class: 'btn small add', onclick: () => { arr.push(Object.fromEntries(extra.map(f => [f[0], '']))); setP(root, path, arr); markDirty(); draw(); } }, '+ Add ' + itemName.toLowerCase()));
+    };
+    draw(); return wrap;
+  }
+  const inp = inputFor(type, getP(root, path), v => { setP(root, path, v); markDirty(); });
+  return h('div', { class: 'field' }, h('label', { text: label }), inp, typeof extra === 'string' ? h('small', { text: extra }) : null);
+}
+function moveBtns(arr, i, redraw) {
+  const mv = d => { const j = i + d; if (j < 0 || j >= arr.length) return; [arr[i], arr[j]] = [arr[j], arr[i]]; markDirty(); redraw(); };
+  return [
+    h('button', { class: 'btn small', title: 'Move up', onclick: () => mv(-1) }, '↑'),
+    h('button', { class: 'btn small', title: 'Move down', onclick: () => mv(1) }, '↓'),
+    h('button', { class: 'btn small danger', onclick: () => { if (confirm('Remove this?')) { arr.splice(i, 1); markDirty(); redraw(); } } }, 'Remove')
+  ];
+}
+
+/* ---- photos ---- */
+async function resize(file, max = 2400) {
+  const bmp = await createImageBitmap(file);
+  const s = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const w = Math.round(bmp.width * s), hh = Math.round(bmp.height * s);
+  const cv = Object.assign(document.createElement('canvas'), { width: w, height: hh });
+  cv.getContext('2d').drawImage(bmp, 0, 0, w, hh);
+  let blob = await new Promise(r => cv.toBlob(r, 'image/webp', 0.84));
+  if (!blob || blob.type !== 'image/webp') blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.85));
+  return { blob, w, h: hh };
+}
+function photosPanel(panel) {
+  const grid = h('div', { class: 'photos' });
+  const fileIn = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true });
+  const drop = h('div', { class: 'drop', onclick: () => fileIn.click() }, h('strong', { text: 'Add photos' }), h('div', { text: 'Click to choose, or drag photos here' }));
+  const upload = async files => {
+    for (const f of [...files].filter(f => f.type.startsWith('image/'))) {
+      drop.lastChild.textContent = 'Uploading ' + f.name + '…';
+      try {
+        const { blob, w, h: hh } = await resize(f);
+        const r = await api('/api/photos', { method: 'POST', headers: { 'content-type': blob.type }, body: blob });
+        const d = await r.json(); if (!r.ok) throw new Error(d.error);
+        C.photos.push({ id: d.id, alt: '', caption: '', w, h: hh }); markDirty(); draw();
+      } catch (e) { toast('Upload failed: ' + e.message); }
+    }
+    drop.lastChild.textContent = 'Click to choose, or drag photos here';
+    toast('Photos added — remember to Save & publish');
+  };
+  fileIn.onchange = () => upload(fileIn.files);
+  drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+  drop.ondragleave = () => drop.classList.remove('over');
+  drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); upload(e.dataTransfer.files); };
+  const draw = () => {
+    grid.innerHTML = '';
+    if (!C.photos.length) grid.append(h('p', { class: 'hint', text: 'No photos yet — placeholder colours show until you add some.' }));
+    C.photos.forEach((p, i) => {
+      const alt = h('input', { placeholder: 'Alt text — describe the photo' }); alt.value = p.alt || ''; alt.oninput = () => { p.alt = alt.value; markDirty(); };
+      const cap = h('input', { placeholder: 'Caption (optional)' }); cap.value = p.caption || ''; cap.oninput = () => { p.caption = cap.value; markDirty(); };
+      const mv = d => { const j = i + d; if (j < 0 || j >= C.photos.length) return; [C.photos[i], C.photos[j]] = [C.photos[j], C.photos[i]]; markDirty(); draw(); };
+      grid.append(h('div', { class: 'photo' }, h('img', { src: '/img/' + p.id, alt: '' }), h('div', { class: 'body' }, alt, cap,
+        h('div', { class: 'row' },
+          h('button', { class: 'btn small', onclick: () => mv(-1) }, '←'), h('button', { class: 'btn small', onclick: () => mv(1) }, '→'),
+          h('span', { style: 'flex:1;font-size:12px;color:#888;align-self:center', text: i === 0 ? 'First photo' : '' }),
+          h('button', { class: 'btn small danger', onclick: async () => {
+            if (!confirm('Delete this photo?')) return;
+            C.photos.splice(i, 1); draw(); await save(true); await api('/api/photos/' + p.id, { method: 'DELETE' });
+          } }, 'Delete')))));
+    });
+  };
+  panel.append(drop, fileIn, grid); draw();
+}
+
+/* ---- SEO ---- */
+function seoPanel(panel) {
+  const serp = h('div', { class: 'serp' });
+  const upd = () => { serp.innerHTML = ''; serp.append(h('div', { class: 'u', text: (C.site.url || location.origin).replace(/^https?:\/\//, '') }), h('div', { class: 't', text: C.site.title }), h('div', { class: 'd', text: C.site.description })); };
+  panel.append(h('p', { class: 'hint', text: 'Preview of how the site may look in Google:' }), serp);
+  const mk = (f, max) => { const el = field(f); const inp = el.querySelector('input,textarea'); if (max) el.querySelector('label').append(counter(inp, max)); inp.addEventListener('input', upd); return el; };
+  panel.append(
+    mk(['site.title', 'Page title', 'text', 'Shown in Google and browser tabs. Aim for under 60 characters.'], 60),
+    mk(['site.description', 'Meta description', 'textarea', 'The summary shown under your title in search results. Aim for 120–160 characters.'], 160),
+    field(['site.url', 'Website address', 'text', 'Your main address, e.g. https://matthewkenny.site. Leave empty to use whatever address the site is opened on.']),
+    field(['site.keywords', 'Keywords', 'text', 'Comma separated.']),
+    h('h3', { text: 'About you (for search engines & AI)' }),
+    field(['person.name', 'Full name']), field(['person.jobTitle', 'Role / title']),
+    field(['person.description', 'One-line description', 'textarea', 'Used in structured data that Google and AI assistants read.']),
+    h('h3', { text: 'Location' }),
+    field(['site.placename', 'Town']), field(['site.county', 'County']), field(['site.region', 'Region code', 'text', 'ISO code, e.g. GB-WOR for Worcestershire']),
+    field(['site.lat', 'Latitude']), field(['site.lng', 'Longitude']),
+    h('h3', { text: 'Colour' }),
+    (() => { const i = h('input', { type: 'color' }); i.value = C.site.accent || '#2f5d50'; i.oninput = () => { C.site.accent = i.value; markDirty(); }; return h('div', { class: 'field' }, h('label', { text: 'Accent colour' }), i); })(),
+    h('p', { class: 'hint' }, 'Your site also publishes ', h('a', { href: '/sitemap.xml', target: '_blank' }, 'sitemap.xml'), ', ', h('a', { href: '/robots.txt', target: '_blank' }, 'robots.txt'), ' and ', h('a', { href: '/llms.txt', target: '_blank' }, 'llms.txt'), ' (a summary for AI assistants). These update automatically when you save.')
+  );
+  upd();
+}
+
+/* ---- icon ---- */
+function iconPanel(panel) {
+  const img = h('img', { src: '/icon-192.png?v=' + C.site.iconVersion, alt: 'Current icon' });
+  const fileIn = h('input', { type: 'file', accept: 'image/*', hidden: true });
+  const make = async (bmp, n, type) => {
+    const cv = Object.assign(document.createElement('canvas'), { width: n, height: n }); const x = cv.getContext('2d');
+    const s = Math.min(bmp.width, bmp.height);
+    if (type === 'image/png') { x.beginPath(); x.arc(n / 2, n / 2, n / 2, 0, Math.PI * 2); x.clip(); }
+    x.fillStyle = C.site.accent || '#2f5d50'; x.fillRect(0, 0, n, n);
+    x.drawImage(bmp, (bmp.width - s) / 2, (bmp.height - s) / 2, s, s, 0, 0, n, n);
+    return new Promise(r => cv.toBlob(r, type, 0.85));
+  };
+  fileIn.onchange = async () => {
+    const f = fileIn.files[0]; if (!f) return;
+    try {
+      const bmp = await createImageBitmap(f);
+      for (const [n, type] of [[32, 'image/png'], [192, 'image/png'], [512, 'image/jpeg']]) {
+        const r = await api('/api/icon?size=' + n, { method: 'POST', headers: { 'content-type': type }, body: await make(bmp, n, type) });
+        if (!r.ok) throw new Error((await r.json()).error);
+      }
+      C.site.iconVersion = String(Date.now()); await save(true);
+      img.src = '/icon-192.png?v=' + C.site.iconVersion; toast('Icon updated');
+    } catch (e) { toast('Icon upload failed: ' + e.message); }
+  };
+  panel.append(h('p', { class: 'hint', text: 'Shown in browser tabs, on phone home screens and in search results. A square photo works best; it is cropped to a circle on your accent colour.' }),
+    h('div', { class: 'iconrow' }, img, h('button', { class: 'btn', onclick: () => fileIn.click() }, 'Upload new icon')), fileIn);
+}
+
+/* ---- backup ---- */
+function backupPanel(panel) {
+  const fileIn = h('input', { type: 'file', accept: 'application/json', hidden: true });
+  fileIn.onchange = async () => {
+    try { const data = JSON.parse(await fileIn.files[0].text()); if (!confirm('Replace all site text with this backup?')) return; C = data; await save(true); show(tab); toast('Backup restored'); }
+    catch { toast('That file is not a valid backup'); }
+  };
+  panel.append(
+    h('p', { class: 'hint', text: 'Download a copy of all your site text and settings. Photos stay on the server.' }),
+    h('button', { class: 'btn', onclick: () => { const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(C, null, 2)], { type: 'application/json' })), download: 'site-backup-' + new Date().toISOString().slice(0, 10) + '.json' }); a.click(); } }, 'Download backup'),
+    ' ', h('button', { class: 'btn', onclick: () => fileIn.click() }, 'Restore from backup'), fileIn,
+    h('p', { class: 'hint', style: 'margin-top:20px', text: 'Last published: ' + (C.updatedAt ? new Date(C.updatedAt).toLocaleString('en-GB') : 'never') }));
+}
+
+/* ---- shell ---- */
+function show(id) {
+  tab = id; const t = TABS.find(x => x.id === id);
+  $('#tabs').querySelectorAll('a').forEach(a => a.classList.toggle('on', a.dataset.id === id));
+  const p = $('#panel'); p.innerHTML = '';
+  p.append(h('h2', { text: t.title }));
+  if (t.hint) p.append(h('p', { class: 'hint', text: t.hint }));
+  if (t.custom) t.custom(p); else t.fields.forEach(f => p.append(field(f)));
+}
+async function save(quiet) {
+  const b = $('#save'); b.disabled = true; b.textContent = 'Saving…';
+  try {
+    const r = await api('/api/content', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(C) });
+    const d = await r.json(); if (!r.ok) throw new Error(d.error);
+    C.updatedAt = d.updatedAt; dirty = false;
+    const s = $('#status'); s.textContent = 'All changes saved'; s.className = '';
+    if (!quiet) toast('Published! Your site is updated.');
+  } catch (e) { toast('Save failed: ' + e.message); b.disabled = false; }
+  b.textContent = 'Save & publish';
+}
+async function start() {
+  const r = await api('/api/content'); if (!r.ok) return showLogin();
+  C = await r.json(); C.photos ??= [];
+  $('#login').hidden = true; $('#app').hidden = false;
+  $('#tabs').innerHTML = '';
+  TABS.forEach(t => $('#tabs').append(h('a', { href: '#' + t.id, 'data-id': t.id, onclick: e => { e.preventDefault(); show(t.id); } }, t.title)));
+  show(tab);
+}
+async function showLogin() {
+  $('#app').hidden = true; $('#login').hidden = false;
+  const s = await (await api('/api/session')).json();
+  if (!s.configured) { $('#loginMsg').textContent = 'The admin password has not been set yet. Add a secret called ADMIN_PASSWORD to this Worker in your Cloudflare dashboard, then reload.'; $('#loginForm').hidden = true; }
+  else $('#pw').focus();
+}
+$('#loginForm').onsubmit = async e => {
+  e.preventDefault(); $('#loginErr').textContent = '';
+  const r = await api('/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password: $('#pw').value }) });
+  if (r.ok) { $('#pw').value = ''; start(); } else $('#loginErr').textContent = (await r.json()).error;
+};
+$('#save').onclick = () => save();
+$('#logout').onclick = async () => { if (dirty && !confirm('You have unsaved changes. Sign out anyway?')) return; dirty = false; await api('/api/logout', { method: 'POST' }); showLogin(); };
+addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); if (dirty) save(); } });
+start();
+</script>
+</body>
+</html>

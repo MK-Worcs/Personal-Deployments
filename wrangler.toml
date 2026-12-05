@@ -1,0 +1,16 @@
+name = "matthewkenny-site"
+main = "src/worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[[kv_namespaces]]
+binding = "SITE"
+id = "8d7304d5862f4fb8a63131a90f28f041"
+
+[[rules]]
+type = "Text"
+globs = ["**/*.html"]
+fallthrough = true
+
+# Admin password: set as a secret, never in this file:
+#   Cloudflare dashboard → Workers → matthewkenny-site → Settings → Variables and Secrets → ADMIN_PASSWORD
