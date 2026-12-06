@@ -123,6 +123,9 @@ const TABS = [
   { id: 'about', title: 'About', fields: [
     ['about.heading', 'Heading'], ['about.paragraphs', 'Paragraphs', 'paras'],
     ['about.award.label', 'Award box label'], ['about.award.title', 'Award name', 'text', 'Leave empty to hide the award box'], ['about.award.subtitle', 'Award detail']] },
+  { id: 'press', title: 'In the press', hint: 'News articles about you. These show on your home page and tell Google that the articles and your website are about the same person.', fields: [
+    ['press.show', 'Show this section', 'check'], ['press.heading', 'Heading'],
+    ['press.items', 'Articles', 'list', [['title', 'Headline'], ['publisher', 'Publisher (e.g. The Droitwich Standard)'], ['url', 'Link'], ['date', 'Date (optional)', 'date']], 'Article']] },
   { id: 'groups', title: 'Volunteering', fields: [
     ['groups.show', 'Show this section', 'check'], ['groups.heading', 'Heading'],
     ['groups.items', 'Groups', 'list', [['name', 'Name'], ['url', 'Website link'], ['description', 'Short description (optional)', 'textarea']], 'Group']] },
@@ -137,7 +140,7 @@ const TABS = [
     ['contact.show', 'Show this section', 'check'], ['contact.heading', 'Heading'], ['contact.text', 'Text', 'textarea'],
     ['contact.links', 'Buttons / social links', 'list', [['label', 'Label'], ['url', 'Link']], 'Link']] },
   { id: 'menu', title: 'Menu & footer', fields: [
-    ['nav', 'Menu links', 'list', [['label', 'Label'], ['href', 'Link (#about, #groups, #news, #faq, #contact or a full URL)']], 'Menu link'],
+    ['nav', 'Menu links', 'list', [['label', 'Label'], ['href', 'Link (#about, #press, #groups, #news, #faq, #contact, /blog or a full URL)']], 'Menu link'],
     ['footer.text', 'Footer name'], ['footer.privacyUrl', 'Privacy policy link', 'text', 'Leave as /privacy-policy to use the policy on this site (edit it in the Privacy policy tab).']] },
   { id: 'privacy', title: 'Privacy policy', hint: 'Shown at /privacy-policy and linked from the footer. In section text, leave a blank line between paragraphs, and start lines with "- " to make a bulleted list.', fields: [
     ['privacy.title', 'Page title'], ['privacy.updated', 'Last updated', 'date', 'Change this whenever you edit the policy.'], ['privacy.intro', 'Introduction', 'textarea'],
@@ -419,14 +422,14 @@ function seoPanel(panel) {
     field(['site.url', 'Website address', 'text', 'Your main address, e.g. https://matthewkenny.site. Leave empty to use whatever address the site is opened on.']),
     field(['site.keywords', 'Keywords', 'text', 'Comma separated.']),
     h('h3', { text: 'About you (for search engines & AI)' }),
-    field(['person.name', 'Full name']), field(['person.jobTitle', 'Role / title']),
+    field(['person.name', 'Full name']), field(['person.alternateName', 'Also known as', 'text', 'Other names people search for, separated by commas (e.g. Matty Kenny).']), field(['person.jobTitle', 'Role / title']),
     field(['person.description', 'One-line description', 'textarea', 'Used in structured data that Google and AI assistants read.']),
     h('h3', { text: 'Location' }),
     field(['site.placename', 'Town']), field(['site.county', 'County']), field(['site.region', 'Region code', 'text', 'ISO code, e.g. GB-WOR for Worcestershire']),
     field(['site.lat', 'Latitude']), field(['site.lng', 'Longitude']),
     h('h3', { text: 'Colour' }),
     (() => { const i = h('input', { type: 'color' }); i.value = C.site.accent || '#2f5d50'; i.oninput = () => { C.site.accent = i.value; markDirty(); }; return h('div', { class: 'field' }, h('label', { text: 'Accent colour' }), i); })(),
-    h('p', { class: 'hint' }, 'Your site also publishes ', h('a', { href: '/sitemap.xml', target: '_blank' }, 'sitemap.xml'), ', ', h('a', { href: '/robots.txt', target: '_blank' }, 'robots.txt'), ' and ', h('a', { href: '/llms.txt', target: '_blank' }, 'llms.txt'), ' (a summary for AI assistants). These update automatically when you save.')
+    h('p', { class: 'hint' }, 'Your site also publishes ', h('a', { href: '/sitemap.xml', target: '_blank' }, 'sitemap.xml'), ', ', h('a', { href: '/robots.txt', target: '_blank' }, 'robots.txt'), ' and ', h('a', { href: '/llms.txt', target: '_blank' }, 'llms.txt'), ' (a summary for AI assistants). These update automatically when you save, and Bing and other search engines are notified straight away.')
   );
   upd();
 }

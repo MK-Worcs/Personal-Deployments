@@ -19,6 +19,7 @@ const DEFAULT_CONTENT = {
   },
   person: {
     name: "Matthew Kenny",
+    alternateName: "Matty Kenny",
     jobTitle: "Community volunteer",
     description: "Young volunteer from Droitwich Spa who leads local projects including youth mentoring, neighbourhood clean-ups and support for local events."
   },
@@ -45,6 +46,14 @@ const DEFAULT_CONTENT = {
       "I was proud to become the youngest ever winner of the Wychavon District Council Community Star Award."
     ],
     award: { label: "Award", title: "Community Star Award", subtitle: "Wychavon District Council · youngest ever winner" }
+  },
+  press: {
+    show: true,
+    heading: "In the press",
+    items: [
+      { title: "Matty becomes Wychavon's youngest Community Star", publisher: "Wychavon District Council", url: "https://www.wychavon.gov.uk/news-and-alerts/matty-becomes-wychavons-youngest-community-star", date: "" },
+      { title: "'Exceptional' Droitwich teen Matty named youngest community star", publisher: "The Droitwich Standard", url: "https://droitwichstandard.co.uk/?p=93766", date: "" }
+    ]
   },
   groups: {
     show: true,
@@ -114,6 +123,7 @@ const enc = new TextEncoder();
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const safeUrl = (u) => { u = String(u ?? "").trim(); return /^(https?:|mailto:|tel:|\/|#)/i.test(u) ? u : "#"; };
 const safeColour = (c) => (/^#[0-9a-f]{3,8}$/i.test(c || "") ? c : "#2f5d50");
+const altNames = (c) => String(c.person.alternateName || "").split(",").map((x) => x.trim()).filter(Boolean);
 const isExternal = (u) => /^https?:/i.test(u);
 const ext = (u) => (isExternal(u) ? ' target="_blank" rel="noopener"' : "");
 const json = (data, status = 200, headers = {}) =>
@@ -167,7 +177,8 @@ function timingEq(a, b) {
 async function sha(s) { return b64url(await crypto.subtle.digest("SHA-256", enc.encode(s))); }
 
 /* ---------- API ---------- */
-async function api(req, env, url) {
+async function api(req, env, url, ctx) {
+  const later = (paths) => ctx?.waitUntil?.(pingIndexNow(env, req, paths));
   const p = url.pathname;
   const configured = !!env.ADMIN_PASSWORD;
 
@@ -206,6 +217,7 @@ async function api(req, env, url) {
     if (!data || typeof data !== "object" || Array.isArray(data)) return json({ error: "Invalid content." }, 400);
     data.updatedAt = new Date().toISOString();
     await env.SITE.put("content", JSON.stringify(data));
+    later(["/", "/blog", "/privacy-policy", "/llms.txt"]);
     return json({ ok: true, updatedAt: data.updatedAt });
   }
 
@@ -235,7 +247,9 @@ async function api(req, env, url) {
     let body; try { body = await req.json(); } catch { return json({ error: "Invalid post." }, 400); }
     if (!body?.post || typeof body.post !== "object") return json({ error: "Invalid post." }, 400);
     if (JSON.stringify(body.post).length > 900_000) return json({ error: "Post is too long." }, 413);
-    return json(await savePost(env, body.post, body.oldSlug || null));
+    const saved = await savePost(env, body.post, body.oldSlug || null);
+    if (saved.published) later([`/blog/${saved.slug}`, "/blog", "/"]);
+    return json(saved);
   }
   const ps = p.match(/^\/api\/posts\/([a-z0-9-]{1,90})$/);
   if (ps && req.method === "GET") {
@@ -245,6 +259,7 @@ async function api(req, env, url) {
   if (ps && req.method === "DELETE") {
     await env.SITE.delete("post:" + ps[1]);
     await putIndex(env, (await getIndex(env)).filter((x) => x.slug !== ps[1]));
+    later([`/blog/${ps[1]}`, "/blog", "/"]);
     return json({ ok: true });
   }
   if (p === "/api/import/list" && req.method === "POST") {
@@ -253,11 +268,31 @@ async function api(req, env, url) {
   }
   if (p === "/api/import/post" && req.method === "POST") {
     const { site, id } = await req.json().catch(() => ({}));
-    try { const post = await wpImport(env, cleanSite(site), Number(id)); return json({ slug: post.slug, title: post.title }); }
+    try { const post = await wpImport(env, cleanSite(site), Number(id)); later([`/blog/${post.slug}`, "/blog", "/"]); return json({ slug: post.slug, title: post.title }); }
     catch (e) { return json({ error: e.message }, 502); }
   }
 
   return json({ error: "Not found." }, 404);
+}
+
+/* ---------- IndexNow (tells Bing & others when pages change) ---------- */
+async function indexNowKey(env) {
+  let k = await env.SITE.get("indexnow-key");
+  if (!k) { k = randId() + randId(); await env.SITE.put("indexnow-key", k); }
+  return k;
+}
+async function pingIndexNow(env, req, paths) {
+  try {
+    const c = await getContent(env);
+    const base = baseUrl(c, req);
+    const host = new URL(base).host;
+    if (/workers\.dev$|localhost|127\.0\.0\.1/.test(host)) return;
+    const key = await indexNowKey(env);
+    await fetch("https://api.indexnow.org/indexnow", {
+      method: "POST", headers: { "content-type": "application/json; charset=utf-8" },
+      body: JSON.stringify({ host, key, keyLocation: `${base}/${key}.txt`, urlList: [...new Set(paths)].map((x) => base + x) })
+    });
+  } catch {}
 }
 
 /* ---------- images ---------- */
@@ -286,6 +321,9 @@ function jsonLd(c, base) {
     },
     {
       "@type": "Person", "@id": personId, name: c.person.name, url: base + "/", description: c.person.description,
+      alternateName: altNames(c).length ? altNames(c) : undefined,
+      subjectOf: c.press?.show && c.press.items?.length ? c.press.items.filter((x) => isExternal(x.url)).map((x) => ({ "@type": "NewsArticle", headline: x.title, url: x.url,
+        publisher: x.publisher ? { "@type": "Organization", name: x.publisher } : undefined, datePublished: x.date || undefined })) : undefined,
       jobTitle: c.person.jobTitle || undefined,
       image: base + "/icon-512.jpg?v=" + encodeURIComponent(c.site.iconVersion),
       homeLocation: {
@@ -326,6 +364,8 @@ function llmsTxt(c, base) {
   L.push(`# ${c.person.name}`, "", `> ${c.site.description}`, "");
   L.push("## About", "", ...(c.about.paragraphs || []).map((p) => p + "\n"));
   if (c.about.award?.title) L.push("## Award", "", `- ${c.about.award.title}${c.about.award.subtitle ? " — " + c.about.award.subtitle : ""}`, "");
+  if (altNames(c).length) L.push("## Also known as", "", altNames(c).join(", "), "");
+  if (c.press?.show && c.press.items?.length) L.push(`## ${c.press.heading}`, "", ...c.press.items.map((x) => `- [${x.title}](${x.url})${x.publisher ? " — " + x.publisher : ""}${x.date ? " (" + x.date + ")" : ""}`), "");
   L.push("## Location", "", `${c.site.placename}, ${c.site.county}, United Kingdom`, "");
   if (c.groups.show) L.push(`## ${c.groups.heading}`, "", ...c.groups.items.map((g) => `- [${g.name}](${g.url})${g.description ? ": " + g.description : ""}`), "");
   if (c.blog?.length) L.push("## Blog posts", "", ...c.blog.map((n) => `- [${n.title}](${base}/blog/${n.slug}) (${n.date})${n.excerpt ? ": " + n.excerpt : ""}`), "");
@@ -431,6 +471,10 @@ main{max-width:1100px;margin:0 auto;padding:0 clamp(20px,5vw,40px)}
 .news li{border-bottom:1px solid rgba(0,0,0,.1);padding:18px 0}
 .news a{font-family:Fraunces,serif;font-size:1.25rem;color:var(--ink);text-decoration:none}.news a:hover{color:var(--accent)}
 .news time{display:block;color:var(--muted);font-size:.85rem;margin-top:4px}.news p{margin:6px 0 0;font-size:1rem}
+.press{list-style:none;padding:0;margin:0;display:grid;gap:12px}
+.press a{display:block;background:var(--card);border-radius:var(--r);padding:18px 22px;text-decoration:none;color:var(--ink);border-left:4px solid var(--gold);box-shadow:0 1px 0 rgba(0,0,0,.06)}
+.press a:hover{box-shadow:0 8px 22px rgba(0,0,0,.07)}.press .pub{display:block;font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:4px}
+.press strong{font-family:Fraunces,serif;font-size:1.15rem;font-weight:600}
 .sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:16px}.sec-head .more{font-weight:600;text-decoration:none}
 .posts{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:22px;list-style:none;padding:0;margin:0}
 .post-card{display:flex;flex-direction:column;height:100%;background:var(--card);border-radius:var(--r);overflow:hidden;text-decoration:none;color:var(--ink);box-shadow:0 1px 0 rgba(0,0,0,.06);transition:transform .2s,box-shadow .2s}
@@ -540,6 +584,11 @@ ${CSS(accent)}</style>
       <span>${esc(c.about.award.subtitle)}</span>
     </aside>` : ""}
   </section>
+
+  ${c.press?.show && c.press.items?.length ? `<section id="press" class="block" aria-labelledby="press-h">
+    <h2 id="press-h">${esc(c.press.heading)}</h2>
+    <ul class="press">${c.press.items.map((x) => `<li><a href="${esc(safeUrl(x.url))}"${ext(x.url)}><span class="pub">${esc(x.publisher || "")}${x.date ? " · " + esc(fmtDate(x.date)) : ""}</span><strong>${esc(x.title)}</strong></a></li>`).join("")}</ul>
+  </section>` : ""}
 
   ${c.groups.show ? `<section id="groups" class="block" aria-labelledby="groups-h">
     <h2 id="groups-h">${esc(c.groups.heading)}</h2>
@@ -964,11 +1013,13 @@ ${posts.slice(0, 30).map((b) => `  <item>
 const SEC = { "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin" };
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
     const p = url.pathname;
     try {
-      if (p.startsWith("/api/")) return await api(req, env, url);
+      if (p.startsWith("/api/")) return await api(req, env, url, ctx);
+      const inKey = p.match(/^\/([a-f0-9]{32})\.txt$/);
+      if (inKey) { const k = await env.SITE.get("indexnow-key"); if (k && k === inKey[1]) return new Response(k, { headers: { "content-type": "text/plain; charset=utf-8" } }); }
 
       if (p === "/admin" || p === "/admin/")
         return new Response(ADMIN_HTML, {
