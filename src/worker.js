@@ -24,11 +24,12 @@ const DEFAULT_CONTENT = {
     description: "Young volunteer from Droitwich Spa who leads local projects including youth mentoring, neighbourhood clean-ups and support for local events."
   },
   nav: [
-    { label: "About", href: "#about" },
-    { label: "Volunteering", href: "#groups" },
-    { label: "News", href: "#news" },
-    { label: "FAQ", href: "#faq" },
-    { label: "Contact", href: "#contact" }
+    { label: "About", href: "/about" },
+    { label: "Press", href: "/press" },
+    { label: "Volunteering", href: "/volunteering" },
+    { label: "Blog", href: "/blog" },
+    { label: "FAQ", href: "/faq" },
+    { label: "Contact", href: "/contact" }
   ],
   hero: {
     eyebrow: "Droitwich Spa · Worcestershire",
@@ -336,7 +337,7 @@ function jsonLd(c, base) {
       sameAs: sameAs.length ? sameAs : undefined
     }
   ];
-  if (c.faq.show && c.faq.items?.length)
+  if (false)
     graph.push({
       "@type": "FAQPage", "@id": base + "/#faq", mainEntity: c.faq.items.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } }))
     });
@@ -372,7 +373,7 @@ function llmsTxt(c, base) {
   else if (c.news.show) L.push(`## ${c.news.heading}`, "", ...c.news.items.map((n) => `- [${n.title}](${n.url})${n.date ? " (" + n.date + ")" : ""}${n.summary ? ": " + n.summary : ""}`), "");
   if (c.faq.show) L.push(`## ${c.faq.heading}`, "", ...c.faq.items.flatMap((f) => [`### ${f.q}`, "", f.a, ""]));
   if (c.contact.show) L.push(`## ${c.contact.heading}`, "", c.contact.text, "", ...c.contact.links.map((l) => `- [${l.label}](${l.url})`), "");
-  L.push("## Site", "", `- [Home](${base}/)`, `- [Blog](${base}/blog)`, `- [Blog RSS feed](${base}/blog/feed.xml)`, `- [Privacy policy](${base}/privacy-policy)`, `- [Sitemap](${base}/sitemap.xml)`, "");
+  L.push("## Site", "", `- [Home](${base}/)`, `- [About](${base}/about)`, `- [Press](${base}/press)`, `- [Volunteering](${base}/volunteering)`, `- [FAQ](${base}/faq)`, `- [Contact](${base}/contact)`, `- [Blog](${base}/blog)`, `- [Blog RSS feed](${base}/blog/feed.xml)`, `- [Privacy policy](${base}/privacy-policy)`, `- [Sitemap](${base}/sitemap.xml)`, "");
   return L.join("\n");
 }
 
@@ -411,6 +412,7 @@ const sitemap = (c, base) => `<?xml version="1.0" encoding="UTF-8"?>
     <priority>1.0</priority>${(c.photos || []).map((p) => `
     <image:image><image:loc>${esc(base)}/img/${esc(p.id)}</image:loc></image:image>`).join("")}
   </url>
+${["/about", "/press", "/volunteering", "/faq", "/contact"].filter((x) => PAGE_SHOWN(c)[x]).map((x) => `  <url><loc>${esc(base)}${x}</loc><lastmod>${esc(c.updatedAt.slice(0, 10))}</lastmod><priority>${x === "/about" ? "0.9" : "0.7"}</priority></url>`).join("\n")}
   <url><loc>${esc(base)}/blog</loc><lastmod>${esc(String((c.blog?.[0]?.updated || c.updatedAt).slice(0, 10)))}</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>${(c.blog || []).map((b) => `
   <url><loc>${esc(base)}/blog/${esc(b.slug)}</loc><lastmod>${esc(String(b.updated || b.date).slice(0, 10))}</lastmod>${b.cover ? `<image:image><image:loc>${esc(base)}/img/${esc(b.cover)}</image:loc></image:image>` : ""}</url>`).join("")}
   <url><loc>${esc(base)}/privacy-policy</loc><lastmod>${esc(String(c.privacy?.updated || c.updatedAt.slice(0, 10)))}</lastmod></url>
@@ -471,6 +473,9 @@ main{max-width:1100px;margin:0 auto;padding:0 clamp(20px,5vw,40px)}
 .news li{border-bottom:1px solid rgba(0,0,0,.1);padding:18px 0}
 .news a{font-family:Fraunces,serif;font-size:1.25rem;color:var(--ink);text-decoration:none}.news a:hover{color:var(--accent)}
 .news time{display:block;color:var(--muted);font-size:.85rem;margin-top:4px}.news p{margin:6px 0 0;font-size:1rem}
+.topbar nav a[aria-current]{text-decoration:underline;text-underline-offset:6px;text-decoration-thickness:2px}
+.more-link{display:inline-block;margin-top:18px;font-weight:600;text-decoration:none}
+.page-intro{color:var(--muted);font-size:1.1rem;margin:0 0 36px;max-width:680px}
 .press{list-style:none;padding:0;margin:0;display:grid;gap:12px}
 .press a{display:block;background:var(--card);border-radius:var(--r);padding:18px 22px;text-decoration:none;color:var(--ink);border-left:4px solid var(--gold);box-shadow:0 1px 0 rgba(0,0,0,.06)}
 .press a:hover{box-shadow:0 8px 22px rgba(0,0,0,.07)}.press .pub{display:block;font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:4px}
@@ -492,7 +497,16 @@ footer{background:#1f2a26;color:#cfd6d2;text-align:center;padding:26px;font-size
 @media(prefers-reduced-motion:reduce){.slide,.slide img{transition:opacity .4s;transform:none!important}html{scroll-behavior:auto}}
 `;
 
-const navItems = (c) => { const n = [...(c.nav || [])]; if (c.blog?.length && !n.some((x) => /^\/blog\/?$/.test(String(x.href || "")))) n.splice(Math.max(0, n.length - 1), 0, { label: "Blog", href: "/blog" }); return n; };
+const HASH_TO_PAGE = { "#about": "/about", "#press": "/press", "#groups": "/volunteering", "#news": "/blog", "#faq": "/faq", "#contact": "/contact" };
+const PAGE_SHOWN = (c) => ({ "/about": true, "/press": !!(c.press?.show && c.press.items?.length), "/volunteering": !!c.groups.show, "/faq": !!c.faq.show, "/contact": !!c.contact.show, "/blog": true });
+const navItems = (c) => {
+  const shown = PAGE_SHOWN(c);
+  const n = (c.nav || []).map((x) => ({ ...x, href: HASH_TO_PAGE[String(x.href || "").trim()] || x.href })).filter((x) => shown[x.href] !== false);
+  if (c.blog?.length && !n.some((x) => /^\/blog\/?$/.test(String(x.href || "")))) n.splice(Math.max(0, n.length - 1), 0, { label: "Blog", href: "/blog" });
+  return n;
+};
+const navHtml = (c, current) => navItems(c).map((n) => { const h = String(n.href || ""); const href = h.startsWith("#") ? "/" + h : h;
+  return `<a href="${esc(safeUrl(href))}"${current && href === current ? ' aria-current="page"' : ""}>${esc(n.label)}</a>`; }).join("");
 const privacyHref = (c) => { const u = String(c.footer.privacyUrl || "").trim(); return !u || /matthewkenny\.site\/privacy-policy/.test(u) ? "/privacy-policy" : u; };
 
 function render(c, base) {
@@ -554,7 +568,7 @@ ${CSS(accent)}</style>
 <header class="topbar">
   <a class="brand" href="#top"><img src="/favicon-32.png?v=${v}" alt="" width="34" height="34">${esc(c.person.name)}</a>
   <button class="menu-btn" id="menuBtn" aria-label="Menu" aria-expanded="false" aria-controls="nav">&#9776;</button>
-  <nav id="nav" aria-label="Main">${navItems(c).map((n) => `<a href="${esc(safeUrl(n.href))}">${esc(n.label)}</a>`).join("")}</nav>
+  <nav id="nav" aria-label="Main">${navHtml(c, "/")}</nav>
 </header>
 
 <section class="hero" id="top" aria-roledescription="carousel" aria-label="Photo slideshow">
@@ -576,24 +590,11 @@ ${CSS(accent)}</style>
   <section id="about" class="block about" aria-labelledby="about-h">
     <div>
       <h2 id="about-h">${esc(c.about.heading)}</h2>
-      ${(c.about.paragraphs || []).map((p) => `<p>${esc(p)}</p>`).join("")}
+      ${(c.about.paragraphs || []).slice(0, 2).map((p) => `<p>${esc(p)}</p>`).join("")}
+      <a class="more-link" href="/about">More about me &rarr;</a>
     </div>
-    ${c.about.award?.title ? `<aside class="award" aria-label="Award">
-      <span class="award-label">${esc(c.about.award.label)}</span>
-      <strong>${esc(c.about.award.title)}</strong>
-      <span>${esc(c.about.award.subtitle)}</span>
-    </aside>` : ""}
+    ${secAward(c)}
   </section>
-
-  ${c.press?.show && c.press.items?.length ? `<section id="press" class="block" aria-labelledby="press-h">
-    <h2 id="press-h">${esc(c.press.heading)}</h2>
-    <ul class="press">${c.press.items.map((x) => `<li><a href="${esc(safeUrl(x.url))}"${ext(x.url)}><span class="pub">${esc(x.publisher || "")}${x.date ? " · " + esc(fmtDate(x.date)) : ""}</span><strong>${esc(x.title)}</strong></a></li>`).join("")}</ul>
-  </section>` : ""}
-
-  ${c.groups.show ? `<section id="groups" class="block" aria-labelledby="groups-h">
-    <h2 id="groups-h">${esc(c.groups.heading)}</h2>
-    <ul class="cards">${c.groups.items.map((g) => `<li><a class="card" href="${esc(safeUrl(g.url))}"${ext(g.url)}><h3>${esc(g.name)}</h3>${g.description ? `<p>${esc(g.description)}</p>` : ""}<span class="go">Visit &rarr;</span></a></li>`).join("")}</ul>
-  </section>` : ""}
 
   ${c.news.show && c.blog?.length ? `<section id="news" class="block" aria-labelledby="news-h">
     <div class="sec-head"><h2 id="news-h">${esc(c.news.heading)}</h2><a href="/blog" class="more">All posts &rarr;</a></div>
@@ -603,15 +604,19 @@ ${CSS(accent)}</style>
     <ul class="news">${c.news.items.map((n) => `<li><article><a href="${esc(safeUrl(n.url))}"${ext(n.url)}>${esc(n.title)}</a>${n.date ? `<time datetime="${esc(n.date)}">${esc(fmtDate(n.date))}</time>` : ""}${n.summary ? `<p>${esc(n.summary)}</p>` : ""}</article></li>`).join("")}</ul>
   </section>` : ""}
 
-  ${c.faq.show ? `<section id="faq" class="block faq" aria-labelledby="faq-h">
-    <h2 id="faq-h">${esc(c.faq.heading)}</h2>
-    ${c.faq.items.map((f, i) => `<details${i ? "" : " open"}><summary>${esc(f.q)}</summary><p>${esc(f.a)}</p></details>`).join("")}
+  ${c.press?.show && c.press.items?.length ? `<section id="press" class="block" aria-labelledby="press-h">
+    <div class="sec-head"><h2 id="press-h">${esc(c.press.heading)}</h2>${c.press.items.length > 3 ? `<a href="/press" class="more">All coverage &rarr;</a>` : ""}</div>
+    ${secPress(c, 3)}
+  </section>` : ""}
+
+  ${c.groups.show ? `<section id="groups" class="block" aria-labelledby="groups-h">
+    <div class="sec-head"><h2 id="groups-h">${esc(c.groups.heading)}</h2><a href="/volunteering" class="more">See all &rarr;</a></div>
+    ${secGroups(c, 3)}
   </section>` : ""}
 
   ${c.contact.show ? `<section id="contact" class="block contact" aria-labelledby="contact-h">
     <h2 id="contact-h">${esc(c.contact.heading)}</h2>
-    <p>${esc(c.contact.text)}</p>
-    <div class="socials">${c.contact.links.map((l) => `<a class="button" rel="me noopener" target="_blank" href="${esc(safeUrl(l.url))}">${esc(l.label)}</a>`).join("")}</div>
+    ${secContact(c)}
   </section>` : ""}
 </main>
 
@@ -664,7 +669,7 @@ function renderPrivacy(c, base) {
   const title = `${pv.title || "Privacy Policy"} | ${c.person.name}`;
   const desc = pv.intro ? String(pv.intro).slice(0, 155) : `Privacy policy for ${c.person.name}'s website.`;
   const fmtDate = (d) => { try { return new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }); } catch { return d; } };
-  const nav = navItems(c).map((n) => { const h = String(n.href || ""); return `<a href="${esc(safeUrl(h.startsWith("#") ? "/" + h : h))}">${esc(n.label)}</a>`; }).join("");
+  const nav = navHtml(c, "/privacy-policy");
   const ld = JSON.stringify({ "@context": "https://schema.org", "@type": "WebPage", name: pv.title || "Privacy Policy", url: base + "/privacy-policy", inLanguage: "en-GB",
     dateModified: pv.updated || undefined, isPartOf: { "@id": base + "/#website" }, about: { "@id": base + "/#person" } }).replace(/</g, "\\u003c");
   return `<!DOCTYPE html>
@@ -859,7 +864,7 @@ const fmtDateGB = (d) => { try { return new Date(d + "T12:00:00Z").toLocaleDateS
 function shell(c, base, o) {
   const accent = safeColour(c.site.accent);
   const v = encodeURIComponent(c.site.iconVersion);
-  const nav = navItems(c).map((n) => { const h = String(n.href || ""); return `<a href="${esc(safeUrl(h.startsWith("#") ? "/" + h : h))}">${esc(n.label)}</a>`; }).join("");
+  const nav = navHtml(c, o.path);
   const img = o.ogImage || `${base}/icon-512.jpg?v=${v}`;
   return `<!DOCTYPE html>
 <html lang="en-GB">
@@ -1009,6 +1014,83 @@ ${posts.slice(0, 30).map((b) => `  <item>
 </rss>`;
 }
 
+/* ---------- shared section builders ---------- */
+const secAward = (c) => c.about.award?.title ? `<aside class="award" aria-label="Award">
+      <span class="award-label">${esc(c.about.award.label)}</span>
+      <strong>${esc(c.about.award.title)}</strong>
+      <span>${esc(c.about.award.subtitle)}</span>
+    </aside>` : "";
+const secPress = (c, max) => `<ul class="press">${(c.press?.items || []).slice(0, max || 999).map((x) => `<li><a href="${esc(safeUrl(x.url))}"${ext(x.url)}><span class="pub">${esc(x.publisher || "")}${x.date ? " · " + esc(fmtDateGB(x.date)) : ""}</span><strong>${esc(x.title)}</strong></a></li>`).join("")}</ul>`;
+const secGroups = (c, max) => `<ul class="cards">${c.groups.items.slice(0, max || 999).map((g) => `<li><a class="card" href="${esc(safeUrl(g.url))}"${ext(g.url)}><h3>${esc(g.name)}</h3>${g.description ? `<p>${esc(g.description)}</p>` : ""}<span class="go">Visit &rarr;</span></a></li>`).join("")}</ul>`;
+const secFaq = (c) => c.faq.items.map((f, i) => `<details${i ? "" : " open"}><summary>${esc(f.q)}</summary><p>${esc(f.a)}</p></details>`).join("");
+const secContact = (c) => `<p>${esc(c.contact.text)}</p>
+    <div class="socials">${c.contact.links.map((l) => `<a class="button" rel="me noopener" target="_blank" href="${esc(safeUrl(l.url))}">${esc(l.label)}</a>`).join("")}</div>`;
+
+/* ---------- individual pages ---------- */
+function renderSectionPage(c, base, key) {
+  const name = c.person.name, place = c.site.placename;
+  const alt = altNames(c);
+  const crumbs = (label, path) => ({ "@type": "BreadcrumbList", itemListElement: [
+    { "@type": "ListItem", position: 1, name: "Home", item: base + "/" },
+    { "@type": "ListItem", position: 2, name: label, item: base + path }] });
+  const wrap = (label, h1, intro, inner, cls = "") => `<div class="${cls}" style="max-width:1100px;margin:0 auto">
+  <p class="crumbs"><a href="/">Home</a> › ${esc(label)}</p>
+  <h1 class="page-h">${esc(h1)}</h1>
+  ${intro ? `<p class="page-intro">${esc(intro)}</p>` : ""}
+  ${inner}
+</div>`;
+  const pages = {
+    about: () => ({
+      label: "About", path: "/about", show: true,
+      title: `About ${name}${alt.length ? " (" + alt[0] + ")" : ""} | ${place}`,
+      desc: c.person.description || c.site.description,
+      ld: [{ "@type": "AboutPage", "@id": base + "/about#page", url: base + "/about", name: `About ${name}`, inLanguage: "en-GB", mainEntity: { "@id": base + "/#person" }, isPartOf: { "@id": base + "/#website" } }, crumbs("About", "/about")],
+      body: wrap("About", c.about.heading === "About" ? `About ${name}` : c.about.heading, "",
+        `<section class="about" style="padding:0">
+    <div>${(c.about.paragraphs || []).map((p) => `<p>${esc(p)}</p>`).join("")}</div>
+    ${secAward(c)}
+  </section>
+  ${c.press?.show && c.press.items?.length ? `<h2 style="margin-top:56px">${esc(c.press.heading)}</h2>${secPress(c, 3)}` : ""}
+  ${c.groups.show ? `<h2 style="margin-top:56px">${esc(c.groups.heading)}</h2>${secGroups(c)}` : ""}`)
+    }),
+    volunteering: () => ({
+      label: c.groups.heading, path: "/volunteering", show: c.groups.show,
+      title: `${c.groups.heading} | ${name}, ${place}`,
+      desc: `The groups and charities ${name} volunteers with in ${place} and ${c.site.county}: ${c.groups.items.map((g) => g.name).join(", ")}.`.slice(0, 300),
+      ld: [{ "@type": "CollectionPage", url: base + "/volunteering", name: c.groups.heading, inLanguage: "en-GB", about: { "@id": base + "/#person" },
+        mainEntity: { "@type": "ItemList", itemListElement: c.groups.items.map((g, i) => ({ "@type": "ListItem", position: i + 1, item: { "@type": "Organization", name: g.name, url: isExternal(g.url) ? g.url : undefined } })) } }, crumbs(c.groups.heading, "/volunteering")],
+      body: wrap(c.groups.heading, c.groups.heading, `The groups and charities I volunteer with in ${place} and across ${c.site.county}.`, secGroups(c))
+    }),
+    press: () => ({
+      label: c.press?.heading || "Press", path: "/press", show: !!(c.press?.show && c.press.items?.length),
+      title: `${c.press?.heading || "Press"} | ${name}${alt.length ? " (" + alt[0] + ")" : ""}`,
+      desc: `News coverage of ${name}${alt.length ? " (" + alt.join(", ") + ")" : ""}, ${c.person.jobTitle ? c.person.jobTitle.toLowerCase() + " " : ""}from ${place}.`,
+      ld: [{ "@type": "CollectionPage", url: base + "/press", name: c.press?.heading, inLanguage: "en-GB", about: { "@id": base + "/#person" },
+        hasPart: (c.press?.items || []).map((x) => ({ "@type": "NewsArticle", headline: x.title, url: x.url, publisher: x.publisher ? { "@type": "Organization", name: x.publisher } : undefined, datePublished: x.date || undefined })) }, crumbs(c.press?.heading || "Press", "/press")],
+      body: wrap(c.press?.heading || "Press", c.press?.heading || "Press", `What the press has written about my work in ${place}.`, secPress(c))
+    }),
+    faq: () => ({
+      label: "FAQ", path: "/faq", show: !!c.faq.show,
+      title: `${c.faq.heading} | ${name}`,
+      desc: c.faq.items[0] ? `${c.faq.items[0].q} ${c.faq.items[0].a}`.slice(0, 160) : `Questions and answers about ${name}.`,
+      ld: [{ "@type": "FAQPage", "@id": base + "/faq#faq", url: base + "/faq", inLanguage: "en-GB",
+        mainEntity: c.faq.items.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })) }, crumbs("FAQ", "/faq")],
+      body: wrap("FAQ", c.faq.heading, "", secFaq(c), "faq")
+    }),
+    contact: () => ({
+      label: "Contact", path: "/contact", show: !!c.contact.show,
+      title: `Contact ${name} | ${place}`,
+      desc: c.contact.text,
+      ld: [{ "@type": "ContactPage", url: base + "/contact", name: `Contact ${name}`, inLanguage: "en-GB", about: { "@id": base + "/#person" } }, crumbs("Contact", "/contact")],
+      body: wrap("Contact", c.contact.heading, "", `<div class="contact" style="text-align:left;padding:0">${secContact(c)}</div>`)
+    })
+  };
+  const pg = pages[key]?.();
+  if (!pg || !pg.show) return null;
+  return shell(c, base, { title: pg.title, desc: pg.desc, path: pg.path, ld: { "@context": "https://schema.org", "@graph": pg.ld },
+    css: ".contact .socials{justify-content:flex-start}", body: pg.body });
+}
+
 /* ---------- router ---------- */
 const SEC = { "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin" };
 
@@ -1049,6 +1131,8 @@ export default {
       if (p === "/llms.txt" || p === "/llms-full.txt") return text(llmsTxt(c, base), "text/plain; charset=utf-8");
       if (p === "/manifest.webmanifest") return text(manifest(c), "application/manifest+json");
 
+      const sec = p.match(/^\/(about|volunteering|press|faq|contact)\/?$/);
+      if (sec) { const page = renderSectionPage(c, base, sec[1]); if (page) return html(page, 200, 300); }
       if (p === "/blog" || p === "/blog/") return html(renderBlogIndex(c, base, c.blog));
       if (p === "/blog/feed.xml" || p === "/feed" || p === "/feed/") return text(rssFeed(c, base, c.blog), "application/rss+xml; charset=utf-8");
       const bp = p.match(/^\/blog\/([a-z0-9-]{1,90})\/?$/);
