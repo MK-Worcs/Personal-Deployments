@@ -1,0 +1,9 @@
+name = "link-shorter"
+main = "src/index.js"
+compatibility_date = "2026-12-09"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "link-shorter"
+database_id = "9e386b57-4e2a-472f-a731-63f52833b0f1"
+migrations_dir = "migrations"
