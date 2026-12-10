@@ -780,8 +780,8 @@ async function savePost(env, input, oldSlug) {
 function youtubeId(value) {
   try {
     const u = new URL(value);
-    if (!/^(www\\.)?(youtube\\.com|youtube-nocookie\\.com|m\\.youtube\\.com|youtu\\.be)$/i.test(u.hostname)) return "";
-    let id = u.hostname.toLowerCase() === "youtu.be" ? u.pathname.slice(1) : u.searchParams.get("v") || u.pathname.match(/^\\/(?:embed|shorts|live)\\/([^/?]+)/)?.[1] || "";
+    if (!/^(www\.)?(youtube\.com|youtube-nocookie\.com|m\.youtube\.com|youtu\.be)$/i.test(u.hostname)) return "";
+    let id = u.hostname.toLowerCase() === "youtu.be" ? u.pathname.slice(1) : u.searchParams.get("v") || u.pathname.match(/^\/(?:embed|shorts|live)\/([^/?]+)/)?.[1] || "";
     return /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : "";
   } catch { return ""; }
 }
