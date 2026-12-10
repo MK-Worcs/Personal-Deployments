@@ -1,23 +1,23 @@
-# Shiftlog — Work Log Dashboard
+# Invoice Desk
 
-A responsive, static work log for tracking IT and project work.
+A browser based invoice maker for freelancers and small businesses.
 
 ## Features
 
-- Weekly and monthly time charts, weekly progress, category summaries, and recent activity.
-- Add activities with category, date, duration, project, and notes.
-- Search and filter the activity list.
-- Export all activities as CSV.
-- No backend or account required.
+- Create invoices with client details, invoice and due dates, line items and tax.
+- Automatically calculate subtotals, tax and totals.
+- Preview invoices and print or save as PDF.
+- Track paid, outstanding and overdue invoices.
+- Export an invoice list as CSV.
 
-## Data and privacy
+## Business and payment details
 
-Entries are saved in this browser's local storage. They stay on this device and browser profile; clearing browser storage removes them. The starter entries are examples and can be replaced with your own.
+Set your seller details and payment instructions in **Business settings**. These are saved in this browser's local storage and copied onto invoices you create. They are not included in the public source code. Invoices are saved in this browser; clearing its site data removes them.
+
+The invoice form defaults to GBP and 0% tax. Adjust the currency and tax rate in Business settings or on each invoice as needed.
 
 ## Hosting
 
-- Cloudflare Pages project: [work-log-dashboard](https://work-log-dashboard.pages.dev)
-- Custom domain: [board.matthewkenny.co.uk](https://board.matthewkenny.co.uk)
-- GitHub branch: [work-log-dashboard](https://github.com/MK-Worcs/Personal-Deployments/tree/work-log-dashboard)
-
-This folder is the Cloudflare Pages project root. The Pages project is connected to the `work-log-dashboard` production branch.
+- Live app: https://board.matthewkenny.co.uk
+- Source branch: https://github.com/MK-Worcs/Personal-Deployments/tree/work-log-dashboard
+- Hosted on Cloudflare Pages.
