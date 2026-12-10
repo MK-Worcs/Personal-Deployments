@@ -777,13 +777,26 @@ async function savePost(env, input, oldSlug) {
 }
 
 /* ---------- blog: HTML sanitiser (allow-list) ---------- */
+function youtubeId(value) {
+  try {
+    const u = new URL(value);
+    if (!/^(www\\.)?(youtube\\.com|youtube-nocookie\\.com|m\\.youtube\\.com|youtu\\.be)$/i.test(u.hostname)) return "";
+    let id = u.hostname.toLowerCase() === "youtu.be" ? u.pathname.slice(1) : u.searchParams.get("v") || u.pathname.match(/^\\/(?:embed|shorts|live)\\/([^/?]+)/)?.[1] || "";
+    return /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : "";
+  } catch { return ""; }
+}
 const ALLOWED_TAGS = { p: [], br: [], strong: [], b: [], em: [], i: [], u: [], s: [], h2: [], h3: [], h4: [], ul: [], ol: [], li: [], blockquote: [],
   a: ["href", "title"], img: ["src", "alt", "width", "height", "title"], figure: [], figcaption: [], hr: [], code: [], pre: [],
-  table: [], thead: [], tbody: [], tr: [], th: [], td: [], sup: [], sub: [], span: [] };
+  table: [], thead: [], tbody: [], tr: [], th: [], td: [], sup: [], sub: [], span: [], iframe: ["src", "title", "loading", "allowfullscreen"] };
 function sanitizeHtml(html) {
   html = String(html)
     .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/<(script|style|iframe|object|embed|noscript|template|svg|math|form|select|textarea)\b[\s\S]*?<\/\1\s*>/gi, "");
+    .replace(/<(script|style|object|embed|noscript|template|svg|math|form|select|textarea)\b[\s\S]*?<\/\1\s*>/gi, "")
+    .replace(/<iframe\b([^>]*)>(?:[\s\S]*?<\/iframe\s*>|)/gi, (whole, attrs) => {
+      const src = (attrs.match(/\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i) || []).slice(1).find(Boolean);
+      const id = youtubeId(src || "");
+      return id ? `<iframe src="https://www.youtube-nocookie.com/embed/${id}" title="YouTube video" loading="lazy" allowfullscreen></iframe>` : "";
+    });
   return html.replace(/<\/?([a-zA-Z][a-zA-Z0-9]*)([^>]*)>|<|>/g, (m, tag, attrs) => {
     if (!tag) return m === "<" ? "&lt;" : "&gt;";
     let t = tag.toLowerCase();
@@ -911,7 +924,7 @@ ${CSS(accent)}
 .prose p,.prose li{color:#33393a}.prose h2{font-size:1.6rem;margin:40px 0 12px}.prose h3{font-size:1.3rem;margin:32px 0 10px}
 .prose img{max-width:100%;height:auto;border-radius:10px}.prose figure{margin:28px 0}.prose figcaption{font-size:.9rem;color:var(--muted);margin-top:8px;text-align:center}
 .prose blockquote{margin:28px 0;padding:6px 0 6px 22px;border-left:4px solid var(--accent);font-style:italic}
-.prose a{color:var(--accent)}.prose hr{border:0;border-top:1px solid rgba(0,0,0,.12);margin:36px 0}
+.prose a{color:var(--accent)}.prose iframe{display:block;width:100%;aspect-ratio:16/9;height:auto;border:0;border-radius:10px}.prose hr{border:0;border-top:1px solid rgba(0,0,0,.12);margin:36px 0}
 .prose table{border-collapse:collapse;width:100%}.prose td,.prose th{border:1px solid rgba(0,0,0,.12);padding:8px}
 .byline{display:flex;align-items:center;gap:14px;margin:44px 0 0;padding-top:24px;border-top:1px solid rgba(0,0,0,.1)}
 .byline img{width:52px;height:52px;border-radius:50%}.byline strong{display:block}
