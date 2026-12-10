@@ -370,7 +370,7 @@ function blogPanel(panel) {
       B('Link', 'Add link', () => { const u = prompt('Link address (https://…):', 'https://'); if (u && u !== 'https://') cmd('createLink', u); }),
       B('Unlink', 'Remove link', () => cmd('unlink')), B('YouTube', 'Embed a YouTube video', () => {
         const u = prompt('Paste a YouTube video link:', 'https://www.youtube.com/watch?v='); if (!u) return;
-        let id = ''; try { const x = new URL(u); if (/^(www\\.)?(youtube\\.com|youtube-nocookie\\.com|m\\.youtube\\.com|youtu\\.be)$/i.test(x.hostname)) id = x.hostname.toLowerCase() === 'youtu.be' ? x.pathname.slice(1) : x.searchParams.get('v') || x.pathname.match(/^\\/(?:embed|shorts|live)\\/([^/?]+)/)?.[1] || ''; } catch {}
+        let id = ''; try { const x = new URL(u); if (/^(www\.)?(youtube\.com|youtube-nocookie\.com|m\.youtube\.com|youtu\.be)$/i.test(x.hostname)) id = x.hostname.toLowerCase() === 'youtu.be' ? x.pathname.slice(1) : x.searchParams.get('v') || x.pathname.match(/^\/(?:embed|shorts|live)\/([^/?]+)/)?.[1] || ''; } catch {}
         if (!/^[a-zA-Z0-9_-]{11}$/.test(id)) { toast('That does not look like a YouTube video link'); return; }
         restore(); document.execCommand('insertHTML', false, '<p><iframe src="https://www.youtube-nocookie.com/embed/' + id + '" title="YouTube video" loading="lazy" allowfullscreen></iframe></p><p></p>'); mark();
       }), B('Image', 'Insert image', () => { remember(); imgFile.click(); }),
