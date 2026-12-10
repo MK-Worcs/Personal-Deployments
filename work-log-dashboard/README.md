@@ -16,4 +16,8 @@ Entries are saved in this browser's local storage. They stay on this device and 
 
 ## Hosting
 
-This folder is deployed as the Cloudflare Pages project root. The custom domain is configured on the Pages project as `board.matthewkenny.co.uk`.
+- Cloudflare Pages project: [work-log-dashboard](https://work-log-dashboard.pages.dev)
+- Custom domain: [board.matthewkenny.co.uk](https://board.matthewkenny.co.uk)
+- GitHub branch: [work-log-dashboard](https://github.com/MK-Worcs/Personal-Deployments/tree/work-log-dashboard)
+
+This folder is the Cloudflare Pages project root. The Pages project is connected to the `work-log-dashboard` production branch.
