@@ -7,7 +7,7 @@ A browser based invoice maker for freelancers and small businesses.
 - Create invoices with client details, invoice and due dates, line items and tax.
 - Automatically calculate subtotals, tax and totals.
 - Preview invoices and print or save as PDF.
-- Track paid, outstanding and overdue invoices.
+- Track paid, outstanding and overdue invoices in a searchable list or Kanban board.
 - Export an invoice list as CSV.
 
 ## Business and payment details
